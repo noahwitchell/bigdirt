@@ -9,12 +9,14 @@ export const SHOP = [
   { id: 'excavator', kind: 'Machine', name: 'Excavator', price: 800, tip: 'Digs deep holes, finds buried minerals and picks up rocks.' },
   { id: 'hauler', kind: 'Machine', name: 'Dump Truck', price: 640, needs: 'excavator', tip: 'Carries dirt and minerals. The refinery pays for minerals.' },
   { id: 'bucket', kind: 'Upgrade', name: 'Bigger Excavator Bucket', price: 600, needs: 'excavator', tip: 'Every scoop takes twice as much.' },
+  { id: 'hammer', kind: 'Upgrade', name: 'Jackhammer', price: 700, needs: 'excavator', tip: 'Fits on the excavator. Breaks solid rock into rubble you can dig.' },
+  { id: 'claw', kind: 'Upgrade', name: 'Rock Claw', price: 400, needs: 'excavator', tip: 'Fits on the excavator. Grabs four rock pieces at a time to load the dump truck.' },
   { id: 'engine', kind: 'Upgrade', name: 'Stronger Truck Engine', price: 560, tip: 'Faster, and heavy loads hardly slow it down.' },
   { id: 'valley', kind: 'Land', plot: 2, name: 'Pine Valley', price: 900, tip: 'New land past the lumber yard. Rolling hills packed with trees to sell.' },
   { id: 'ridge', kind: 'Land', plot: 1, name: 'Gold Ridge', price: 1500, tip: 'New land along the cliff. Big dirt hills with lots of gold inside.' },
   { id: 'crater', kind: 'Land', plot: 3, name: 'Crystal Crater', price: 2200, needs: 'ridge', tip: 'A giant bowl for the dirt bike, full of blue crystals.' }];
 export const has = (stats, id) => !SHOP.some(o => o.id === id) || !!stats['has_' + id];
-export const blank = () => Object.fromEntries([...SHOP.map(o => ['has_' + o.id, 0]), ['ref_x', 0], ['ref_z', 0], ['minerals', 0]]);
+export const blank = () => Object.fromEntries([...SHOP.map(o => ['has_' + o.id, 0]), ['ref_x', 0], ['ref_z', 0], ['minerals', 0], ['broken', 0]]);
 // Maps saved before there was a shop keep whatever had already been put to work.
 export function inherit(stats, saved) { if (!('has_grader' in saved)) { if (saved.graded > 0) stats.has_grader = 1; if (saved.paved > 0) stats.has_grader = stats.has_paver = 1; } }
 export const state = (stats, o) => has(stats, o.id) ? 'owned' : o.needs && !has(stats, o.needs) ? 'needs' : stats.money < o.price ? 'short' : 'buy';

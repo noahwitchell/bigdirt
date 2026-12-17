@@ -1,1 +1,1 @@
-{ "name": "bigdirt", "private": true, "type": "module", "scripts": { "test": "node dev/terrain.test.mjs && node dev/grader.test.mjs && node dev/paver.test.mjs && node dev/land.test.mjs" } }
+{ "name": "bigdirt", "private": true, "type": "module", "scripts": { "test": "node dev/terrain.test.mjs && node dev/grader.test.mjs && node dev/paver.test.mjs && node dev/land.test.mjs && node dev/rock.test.mjs" } }

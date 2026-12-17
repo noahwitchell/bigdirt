@@ -4,7 +4,8 @@
 // so HALF is both half a plot and the offset from world meters to the grid.
 export const PLOT = 128, SIDE = 2, SIZE = PLOT * SIDE, CELL = 0.5, N = SIZE / CELL + 1, HALF = PLOT / 2, PN = PLOT / CELL, BLOCK = (PN + 1) ** 2;
 export const PLOTS = [0, 1, 2, 3].map(k => ({ k, a: k % SIDE, b: k / SIDE | 0, x: (k % SIDE) * PLOT, z: (k / SIDE | 0) * PLOT })); // 0 home, 1 +x, 2 +z, 3 both
-const FIELDS = ['h', 'firm', 'grass', 'loose', 'pack', 'pave', 'rock'];
+const FIELDS = ['h', 'firm', 'grass', 'loose', 'pack', 'pave', 'rock', 'crack', 'grit'];
+const WIDE = ['h', 'firm', 'rock'], SCALE = { crack: 20 }; // the rest are saved as bytes; crack is meters, kept to 5 cm
 export const TILE = 16, TILES = (N - 1) / TILE;
 const AREA = CELL * CELL;
 
@@ -45,6 +46,8 @@ export class Terrain {
     this.grass = new Float32Array(n); this.loose = new Float32Array(n); this.pack = new Float32Array(n);
     this.firm = new Float32Array(n); // top of the firm ground; anything above it is loose dirt
     this.pave = new Float32Array(n);
+    this.crack = new Float32Array(n); // how far the jackhammer has lowered the bedrock here
+    this.grit = new Float32Array(n); // broken stone lying on top, for its gray color
     this.wall = new Uint8Array(n); this.wallCells = [];
     this.active = new Uint8Array(TILES * TILES);
     this.dirty = new Uint8Array(TILES * TILES).fill(1);
@@ -82,10 +85,10 @@ export class Terrain {
   wake(k, v) { const p = PLOTS[k], T = PN / TILE; for (let z = 0; z < T; z++) for (let x = 0; x < T; x++) { const i = (p.b * T + z) * TILES + p.a * T + x; this.active[i] = this.dirty[i] = v; } }
   // Only the first plot again, untouched. Used before a saved map is put in place.
   reset() { this.owned = [true, false, false, false]; for (const f of FIELDS) this[f].fill(0); this.border(); this.generate(); this.stale.fill(1); }
-  block(k) { const p = PLOTS[k], o = {}; for (const f of FIELDS) { const wide = f === 'h' || f === 'firm' || f === 'rock', A = this[f], B = o[f] = new (wide ? Float32Array : Uint8Array)(BLOCK); for (let z = 0, j = 0; z <= PN; z++) { const s = (p.b * PN + z) * N + p.a * PN; if (wide) { B.set(A.subarray(s, s + PN + 1), j); j += PN + 1; } else for (let x = 0; x <= PN; x++) B[j++] = A[s + x] * 255 + .5; } } return o; }
+  block(k) { const p = PLOTS[k], o = {}; for (const f of FIELDS) { const wide = WIDE.includes(f), q = SCALE[f] || 255, A = this[f], B = o[f] = new (wide ? Float32Array : Uint8Array)(BLOCK); for (let z = 0, j = 0; z <= PN; z++) { const s = (p.b * PN + z) * N + p.a * PN; if (wide) { B.set(A.subarray(s, s + PN + 1), j); j += PN + 1; } else for (let x = 0; x <= PN; x++) B[j++] = Math.min(255, A[s + x] * q + .5); } } return o; }
   setBlock(k, o) {
     this.owned[k] = true; this.border(); const p = PLOTS[k], { h, firm, rock } = this;
-    for (let z = 0, j = 0; z <= PN; z++) for (let x = 0; x <= PN; x++, j++) { const i = (p.b * PN + z) * N + p.a * PN + x; if (k) rock[i] = Math.min(o.rock[j], o.h[j]); h[i] = Math.max(o.h[j], rock[i]); firm[i] = Math.min(h[i], o.firm[j]); for (const f of ['grass', 'loose', 'pack', 'pave']) this[f][i] = o[f][j] / 255; }
+    for (let z = 0, j = 0; z <= PN; z++) for (let x = 0; x <= PN; x++, j++) { const i = (p.b * PN + z) * N + p.a * PN + x; const c = (o.crack?.[j] || 0) / SCALE.crack; if (k) rock[i] = Math.min(o.rock[j], o.h[j]); else if (c) rock[i] -= c; this.crack[i] = c; this.grit[i] = (o.grit?.[j] || 0) / 255; h[i] = Math.max(o.h[j], rock[i]); firm[i] = Math.min(h[i], o.firm[j]); for (const f of ['grass', 'loose', 'pack', 'pave']) this[f][i] = o[f][j] / 255; }
     this.stale.fill(1); this.dirty.fill(1); for (const q of PLOTS) if (this.owned[q.k]) this.wake(q.k, 1); else this.wake(q.k, 0);
   }
   // One untouched grid point of plot k, `add` meters off its natural height.
@@ -93,7 +96,7 @@ export class Terrain {
     const H = (x, z) => plotHeight(k, x, z), h = H(wx, wz) + add, pad = !k && Math.max(Math.abs(wx - YARD.x), Math.abs(wz - YARD.z)) < YARD.r, r = pad ? 1 : rockiness(wx, wz);
     this.h[i] = this.firm[i] = h; this.rock[i] = h - (r > 0.5 ? 0 : 7 * (1 - r) + 0.2);
     const sx = H(wx + 0.5, wz) - H(wx - 0.5, wz), sz = H(wx, wz + 0.5) - H(wx, wz - 0.5);
-    this.grass[i] = pad ? 0 : 1 - smooth(0.75, 1.15, Math.hypot(sx, sz)); this.loose[i] = 0; this.pack[i] = 0; this.pave[i] = pad ? 1 : 0;
+    this.grass[i] = pad ? 0 : 1 - smooth(0.75, 1.15, Math.hypot(sx, sz)); this.loose[i] = 0; this.pack[i] = 0; this.pave[i] = pad ? 1 : 0; this.crack[i] = this.grit[i] = 0;
   }
   generate() {
     for (let z = 0; z <= PN; z++) for (let x = 0; x <= PN; x++) this.seed(z * N + x, x * CELL - HALF, z * CELL - HALF, 0, 0);
@@ -150,7 +153,7 @@ export class Terrain {
         if (take > room && !o.trim) { // blade is full: shove loose dirt along, leave firm ground
           out.full = true; const spare = Math.min(take - Math.max(0, room), Math.max(0, h[i] - firm[i])); push += spare; take = Math.max(0, room) + spare; out.load += Math.max(0, room) * AREA;
         } else out.load += take * AREA;
-        if (take > 0.0005) { h[i] -= take; out.moved += take * AREA; if (h[i] < firm[i] - 0.001) { firm[i] = h[i]; pack[i] *= 0.6; pave[i] = 0; } loose[i] = Math.min(loose[i], 0.25); if (take > 0.008) grass[i] = 0; this.touch(x, z); }
+        if (take > 0.0005) { h[i] -= take; out.moved += take * AREA; if (h[i] < firm[i] - 0.001) { firm[i] = h[i]; pack[i] *= 0.6; pave[i] = 0; } loose[i] = Math.min(loose[i], 0.25); if (take > 0.008) grass[i] = 0; this.grit[i] = 0; this.touch(x, z); }
         if (h[i] > b + 0.04) out.high++;
       // The grader brings deep dips up over a few passes; real holes need the bulldozer.
       } else if (o.fill && over < -0.0005 && over > -(o.deep ?? 99)) { if (o.trim) { const deep = -over, add = deep < 0.5 ? deep : Math.max(0, 1 - deep); if (add) { h[i] = firm[i] = h[i] + add; if (add > 0.02) { pave[i] = 0; grass[i] = 0; } this.touch(x, z); } if (deep >= 0.5) out.low++; } else { low.push(i, x, z, -over); need -= over; } }
@@ -223,7 +226,18 @@ export class Terrain {
   // One bite of an excavator bucket: a bowl out of the ground. Returns how much came out.
   scoop(cx, cz, r, depth) {
     const { h, rock, firm, grass, loose, pack, pave } = this, top = this.height(cx, cz); let got = 0;
-    this.box(cx, cz, 0, -r, r, -r, r, (i, x, z, u, v) => { const k = 1 - (u * u + v * v) / (r * r); if (k <= 0 || this.keep?.[i]) return; const to = Math.max(rock[i], top - depth * Math.sqrt(k)), m = h[i] - to; if (m <= 0.001) return; h[i] = to; firm[i] = Math.min(firm[i], to); got += m * AREA; grass[i] = 0; loose[i] = Math.min(loose[i], 0.3); pack[i] = 0; pave[i] = 0; this.touch(x, z); });
+    this.box(cx, cz, 0, -r, r, -r, r, (i, x, z, u, v) => { const k = 1 - (u * u + v * v) / (r * r); if (k <= 0 || this.keep?.[i]) return; const to = Math.max(rock[i], top - depth * Math.sqrt(k)), m = h[i] - to; if (m <= 0.001) return; h[i] = to; firm[i] = Math.min(firm[i], to); got += m * AREA; this.grit[i] = 0; grass[i] = 0; loose[i] = Math.min(loose[i], 0.3); pack[i] = 0; pave[i] = 0; this.touch(x, z); });
+    return got;
+  }
+  // True where broken stone is showing: either it slid here, or we are below where solid rock used to start.
+  rubble(i) { return this.h[i] - this.rock[i] > 0.06 && (this.grit[i] > 0.4 || (this.crack[i] > 0.05 && this.h[i] < this.rock[i] + this.crack[i] + 0.05)); }
+  // Solid rock within reach of a chisel: near the surface and not already as deep as the island goes.
+  hard(x, z, r) { let n = 0; this.box(x, z, 0, -r, r, -r, r, (i, a, b, u, v) => { if (u * u + v * v < r * r && !this.keep?.[i] && this.h[i] - this.rock[i] < 0.5 && this.rock[i] > -6.5) n++; }); return n; }
+  // The jackhammer turns solid rock into loose rubble that any machine can move. Returns how much broke.
+  shatter(cx, cz, r, depth) {
+    const { h, rock, firm, grass, loose, pack, pave, crack, grit } = this; let got = 0;
+    this.box(cx, cz, 0, -r, r, -r, r, (i, x, z, u, v) => { const k = 1 - (u * u + v * v) / (r * r); if (k <= 0 || this.keep?.[i] || h[i] - rock[i] > 0.9) return; const to = Math.max(-7, rock[i] - depth * Math.sqrt(k)), m = rock[i] - to; if (m < 0.02) return;
+      rock[i] = to; crack[i] += m; firm[i] = Math.min(firm[i], to + 0.02); grass[i] = 0; loose[i] = 0.9; pack[i] = 0; pave[i] = 0; grit[i] = 1; got += m * AREA; this.touch(x, z); });
     return got;
   }
   // Wheels and tracks press loose dirt firm.
@@ -257,6 +271,7 @@ export class Terrain {
             if (ad <= hold + 0.004 || soil <= 0.002) continue;
             const m = Math.min((ad - hold) * 0.22, soil);
             h[up] -= m; h[lo] += m; total += m; if (h[up] < firm[up]) { firm[up] = h[up]; if (m > 0.01) { pave[up] = 0; pack[up] *= 0.9; } } if (m > 0.01) { pave[lo] = 0; pack[lo] *= 0.9; }
+            if (this.grit[up] > this.grit[lo]) this.grit[lo] = Math.min(this.grit[up], this.grit[lo] + m * 8);
             if (loose[lo] < 1) loose[lo] = Math.min(1, loose[lo] + m * 6);
             grass[lo] = Math.max(0, grass[lo] - m * 7); grass[up] = Math.max(0, grass[up] - m * 5);
             this.touch(x, z); this.touch(x + ox, z + oz);

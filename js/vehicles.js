@@ -51,7 +51,8 @@ export class Dozer extends Machine {
     const fwd = this.speed > .05, down = this.stop > 0, off = !t.inside(bx, bz, .6), L = this.line(), bite = this.stop > 2, p = this.plane(bx, bz, s, c); if (L) p.u = 0;
     let out = null, work = 0; this.full = false; t.clearWall();
     if (down && fwd && !off) {
-      const d = bite ? -st.y : 9; out = t.cut(bx, bz, this.heading, this.w, (i, u, v) => { const b = p.y + p.v * v + p.u * u - d; return L && bite ? Math.max(b, L(bx + s * v - c * u, bz + c * v + s * u)) : b; }, { bite, scrape: this.stop === 2, fill: bite && !!L }, this.load, this.cap); this.load = out.load; this.full = out.full; work = out.moved; this.moved += out.moved;
+      const d = bite ? (L ? Math.max(.4, -st.y) : -st.y) : 9; // with Ramp Line on, the line is the limit, so take a full bite
+      out = t.cut(bx, bz, this.heading, this.w, (i, u, v) => { const b = p.y + p.v * v + p.u * u - d; return L && bite ? Math.max(b, L(bx + s * v - c * u, bz + c * v + s * u)) : b; }, { bite, scrape: this.stop === 2, fill: bite && !!L }, this.load, this.cap); this.load = out.load; this.full = out.full; work = out.moved; this.moved += out.moved;
       if (out.moved > .0005) { this.tracks.add(bx, bz, this.w, .5, this.heading, 0); this.clods(bx + s * .7, bz + c * .7, out.moved * 25, this.w); }
     } else if (down && this.speed < -.05 && !L) t.rub(bx, bz, this.heading, this.w, dt);
     // Dirt leaves the blade in exactly two ways: you drop it, or you push it over an edge.
@@ -147,24 +148,43 @@ export class Truck extends Machine {
 const aimWobble = t => t ? Math.sin(t * 3.1) * .035 + Math.sin(t * 5.3) * .02 : 0; // a little life at the balance point
 // Right thumb swings and reaches the arm; one button digs, then drops. The ring on the ground is the target.
 export class Excavator extends Machine {
-  constructor(...a) { super(...a); this.spins = true; this.top = 5; this.r = 2.4; this.len = 1.5; this.swing = 0; this.out = 5.5; this.tipY = 2.6; this.curl = -2.9; this.load = 0; this.ore = []; this.job = null; this.k = 0; this.bite = 1.45; this.deep = .85; this.place(-24, -30, 0); }
+  constructor(...a) { super(...a); this.spins = true; this.top = 5; this.r = 2.4; this.len = 1.5; this.swing = 0; this.out = 5.5; this.tipY = 2.6; this.curl = -2.9; this.load = 0; this.ore = []; this.job = null; this.k = 0; this.bite = 1.45; this.deep = .85; this.tool = 'bucket'; this.open = .5; this.again = false; this.beat = 0; this.place(-24, -30, 0); }
   place(x, z, h) { this.job = null; this.tipY = this.t.height(x, z) + 2.2; super.place(x, z, h); }
   idle(dt) { if (this.job) return this.step(dt, { x: 0, y: 0 }); this.tipY = ease(this.tipY, this.y + (this.held ? 2.6 : 2), 4, dt); super.idle(dt); }
+  // Reach of whatever is on the arm, and how high the wrist rides above the ground.
+  get ring() { return this.tool === 'hammer' ? 1.9 : this.tool === 'claw' ? 1.7 : this.bite; }
+  setTool(t) { if (this.job || this.held) return false; this.tool = t; this.model.setTool(t); return true; }
+  pieces(x, z) { return this.things.rocks.filter(o => o.r <= .8 && Math.hypot(o.x - x, o.z - z) < 1.7); } // light enough for the claw
   get held() { return this.load > .02 || this.ore.length; }
   target() { const a = this.heading + this.swing; return [this.x + Math.sin(a) * this.out, this.z + Math.cos(a) * this.out]; }
-  act() { if (this.job) return; const [x, z] = this.target(); if (!this.t.inside(x, z, 1)) return; this.job = this.held ? 'drop' : 'dig'; this.k = 0; this.done = false; }
+  act() { if (this.job) return; const [x, z] = this.target(); if (!this.t.inside(x, z, 1)) return; this.job = this.held ? 'drop' : this.tool === 'hammer' ? 'hammer' : this.tool === 'claw' ? 'grab' : 'dig'; this.k = 0; this.done = false; }
   step(dt, inp) {
     const t = this.t; this.note = null; if (!this.job) { const ax = inp.ax || 0, ay = inp.ay || 0; this.swing -= ax * 1.35 * dt; this.out = clamp(this.out + ay * 3.2 * dt, 3.7, 7.6); }
-    const [x, z] = this.target(), g = t.height(x, z), bed = this.hauler?.covers(x, z) ? this.hauler : null; let want = Math.max(g, this.y) + (this.held ? 2.5 : 1.9), curl = this.held ? -3.0 : -2.2, rate = 6;
-    if (bed || this.hauler?.covers(x, z, 1.7)) want = Math.max(want, this.hauler.y + 4.1); if (this.job) { this.k += dt / (this.job === 'dig' ? 1.5 : .9); const k = this.k; rate = 11;
+    const [x, z] = this.target(), g = t.height(x, z), bed = this.hauler?.covers(x, z) ? this.hauler : null; let want = Math.max(g, this.y) + (this.held ? 2.5 : 1.9), curl = this.held ? -3.0 : -2.2, rate = 6; const hang = this.tool !== 'bucket'; if (hang) { curl = -1.57; want += this.tool === 'hammer' ? 1.0 : .6; } let open = this.held ? .12 : .5; this.model.chisel.position.z = 0;
+    if (bed || this.hauler?.covers(x, z, 1.7)) want = Math.max(want, this.hauler.y + 4.1); if (this.job) { this.k += dt / ({ dig: 1.5, hammer: 1.3, grab: 1.3, drop: .9 })[this.job]; const k = this.k; rate = 11;
       if (this.job === 'dig') { if (k < .4) { want = g + 1.0; curl = -1.35; } else if (k < .62) { want = g + .45; curl = -1.9; } else { want = g + 2.4; curl = -3.0; } if (k > .5 && !this.done) { this.done = true; this.dig(x, z); } }
+      else if (this.job === 'hammer') { want = g + (k < .22 ? 2.5 : 2.05); if (k > .22 && k < .9) { this.beat += dt; this.model.chisel.position.z = Math.sin(this.beat * 75) * .09; if (this.beat > .13) { this.beat = 0; this.jolt = .22; this.bits.clod(x, g + .15, z, (Math.random() - .5) * 4, 2 + Math.random() * 2, (Math.random() - .5) * 4, .04 + Math.random() * .07); this.bits.puff(x, g + .2, z, 1, .14); } } if (k > .88 && !this.done) { this.done = true; this.smash(x, z); } }
+      else if (this.job === 'grab') { if (k < .5) { want = g + 1.5; open = .75; } else if (k < .68) { want = g + 1.4; open = .05; } if (k > .6 && !this.done) { this.done = true; this.grab(x, z); } }
+      else if (hang) { open = .8; if (k > .35 && !this.done) { this.done = true; this.drop(x, z, bed); } }
       else { curl = -.9; rate = 8; if (k > .4 && !this.done) { this.done = true; this.drop(x, z, bed); } }
-      if (k >= 1) this.job = null; }
+      if (k >= 1) { this.job = null; if (this.again && this.tool === 'hammer' && this.t.hard(x, z, 1.4) > 3) this.act(); } }
+    this.open = ease(this.open, open, 12, dt);
     this.tipY = ease(this.tipY, want, rate, dt); this.curl = ease(this.curl, curl, 9, dt); this.work = this.job ? 1 : 0; this.drive(dt, this.job ? { x: 0, y: 0 } : inp); this.pose();
+  }
+  // Rock turns to rubble, and a few pieces pop out for the claw. A boulder under the point splits instead.
+  smash(x, z) {
+    const R = this.things.rocks, big = R.findIndex(o => o.r > .5 && Math.hypot(o.x - x, o.z - z) < 1.2 + o.r), s = Math.sin(this.heading + this.swing), c = Math.cos(this.heading + this.swing), chip = (X, Z, r) => { if (R.length < 200 && this.t.inside(X, Z, 1)) R.push({ x: X, z: Z, r, a: Math.random() * 6, roll: Math.random() * 3, chip: 1 }); };
+    if (big >= 0) { const o = R.splice(big, 1)[0], n = o.r > .8 ? 4 : 2; for (let i = 0; i < n; i++) { const a = i / n * 6.28 + Math.random(); chip(o.x + Math.sin(a) * o.r * .8, o.z + Math.cos(a) * o.r * .8, Math.max(.28, o.r * (n > 2 ? .5 : .6))); } this.note = 'split'; }
+    else { const got = this.t.shatter(x, z, 1.9, 2.3); if (!got) this.note = this.t.hard(x, z, 1.9) ? 'deep' : 'soft'; else { this.broke = (this.broke || 0) + got; for (let i = 0; i < Math.min(2, Math.ceil(got / 4)); i++) { const d = .6 + Math.random() * 1.1, w = (Math.random() - .5) * 2.4; chip(x - s * d - c * w, z - c * d + s * w, .3 + Math.random() * .22); } this.note = 'broke'; } }
+    this.things.refresh(); this.jolt = .6; const y = this.t.height(x, z); for (let i = 0; i < 12; i++) this.bits.clod(x + (Math.random() - .5) * 2, y + .3, z + (Math.random() - .5) * 2, (Math.random() - .5) * 5, 2 + Math.random() * 3, (Math.random() - .5) * 5, .07 + Math.random() * .14); for (let i = 0; i < 3; i++) this.bits.puff(x + (Math.random() - .5) * 2, y + .4, z + (Math.random() - .5) * 2, 1.8, .25);
+  }
+  grab(x, z) {
+    const near = this.pieces(x, z).sort((a, b) => Math.hypot(a.x - x, a.z - z) - Math.hypot(b.x - x, b.z - z)).slice(0, 4), R = this.things; R.rocks = R.rocks.filter(o => !near.includes(o)); if (near.length) R.refresh();
+    this.ore = [...near.map(() => 3), ...this.mine.grab(x, z, 1.5, this.t.height(x, z) - .25, 4 - near.length)]; this.note = this.ore.length ? 'ore' : R.rocks.some(o => o.r > .8 && Math.hypot(o.x - x, o.z - z) < 1.7 + o.r) ? 'heavy' : 'nothing'; this.jolt = .2;
   }
   dig(x, z) {
     const t = this.t, ground = t.height(x, z); this.load = t.scoop(x, z, this.bite, this.deep); const floor = t.height(x, z); this.ore = this.mine.grab(x, z, this.bite + .15, Math.min(floor, ground - .3) - .3, 4);
-    const R = this.things.rocks, i = R.findIndex(o => Math.hypot(o.x - x, o.z - z) < this.bite + o.r * .4); if (i >= 0 && this.ore.length < 4) { R.splice(i, 1); this.things.refresh(); this.ore.push(3); }
+    const R = this.things.rocks, i = R.findIndex(o => o.r <= .8 && Math.hypot(o.x - x, o.z - z) < this.bite + o.r * .4); if (i >= 0 && this.ore.length < 4) { R.splice(i, 1); this.things.refresh(); this.ore.push(3); }
     if (!this.held) this.note = 'rock'; else if (this.ore.length) this.note = 'ore'; this.jolt = .25; for (let i = 0; i < 9; i++) this.bits.clod(x + (Math.random() - .5) * 2, ground + .2, z + (Math.random() - .5) * 2, (Math.random() - .5) * 2, 1.5 + Math.random() * 2, (Math.random() - .5) * 2, .05 + Math.random() * .12); this.bits.puff(x, ground + .4, z, 1.6, .2);
   }
   drop(x, z, bed) {
@@ -172,7 +192,7 @@ export class Excavator extends Machine {
     if (this.refinery?.at(x, z)) { this.sold = this.ore; this.ore = []; this.load = 0; return; }
     const a = this.heading + this.swing; this.t.pour(x - Math.sin(a) * 1.1, z - Math.cos(a) * 1.1, a, 2.6, this.load); if (this.ore.length) this.mine.drop(x, z, this.ore); this.load = 0; this.ore = []; this.bits.puff(x, this.t.height(x, z) + .6, z, 1.6, .25);
   }
-  pose() { super.pose(); const m = this.model, up = this.tipY - this.y - Math.tan(clamp(this.pitch, -.8, .8)) * Math.cos(this.swing) * this.out - Math.tan(clamp(this.roll, -.8, .8)) * -Math.sin(this.swing) * this.out; m.aim(this.swing, this.out, up, this.curl); m.dirt.set(Math.min(1, this.load / 2.4)); m.gems.forEach((g, i) => g.set(this.ore[i] ?? -1)); }
+  pose() { super.pose(); const m = this.model, up = this.tipY - this.y - Math.tan(clamp(this.pitch, -.8, .8)) * Math.cos(this.swing) * this.out - Math.tan(clamp(this.roll, -.8, .8)) * -Math.sin(this.swing) * this.out; m.aim(this.swing, this.out, up, this.curl); m.dirt.set(Math.min(1, this.load / 2.4)); m.gems.forEach((g, i) => g.set(this.ore[i] ?? -1)); m.grabbed.forEach((g, i) => g.set(this.ore[i] ?? -1)); m.grip(this.open); }
 }
 
 export class Hauler extends Machine {

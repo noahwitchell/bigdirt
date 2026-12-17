@@ -71,6 +71,7 @@ function groundMaterial(tracks, lanes, p) {
       dirt=mix(dirt,vec3(.50,.215,.085),loose*.6);
       float clod=smoothstep(.60,.68,n2*.55+n3*.45); dirt*=1.-clod*(.16+.30*loose);
       dirt=mix(dirt,vec3(.36,.17,.085)*(.95+.1*n2),pack*.65); dirt=mix(dirt,vec3(.47,.27,.15)*(.97+.06*n2),smoothstep(.75,.95,pack));
+      float rb=smoothstep(.25,.6,-vPave+(n1-.5)*.4); dirt=mix(dirt,mix(vec3(.17,.165,.16),vec3(.45,.43,.39),smoothstep(.3,.62,n2*.5+n3*.5)),rb*.92);
       vec2 wall=vec2(p.x+p.y,vW.y); float st=vn(vec2(wall.x*1.1,wall.y*.35))*.6+vn(vec2(wall.x*3.1,wall.y*.6))*.4;
       vec3 rock=mix(vec3(.21,.205,.20),vec3(.46,.44,.40),smoothstep(.3,.7,st)); rock*=.82+.3*step(.5,vn(wall*vec2(.5,1.9)));
       float steep=1.-smoothstep(.45,.75,vWN.y); dirt*=mix(1.,.72+.4*vn(vec2(wall.x*2.2,wall.y*.5)),steep);
@@ -113,7 +114,7 @@ export class GroundView {
       const l = h[gx > 0 && land[i - 1] ? i - 1 : i], r = h[gx < N - 1 && land[i + 1] ? i + 1 : i], u = h[gz > 0 && land[i - N] ? i - N : i], d = h[gz < N - 1 && land[i + N] ? i + N : i];
       const nx = l - r, nz = u - d, ny = 2 * CELL, L = 1 / Math.hypot(nx, ny, nz);
       n[k * 3] = nx * L; n[k * 3 + 1] = ny * L; n[k * 3 + 2] = nz * L;
-      pv[k] = pave[i]; m[k * 4] = grass[i]; m[k * 4 + 1] = loose[i]; m[k * 4 + 2] = pack[i]; m[k * 4 + 3] = y - rock[i] < 0.06 ? 1 : 0;
+      pv[k] = this.t.rubble(i) ? -1 : pave[i]; m[k * 4] = grass[i]; m[k * 4 + 1] = loose[i]; m[k * 4 + 2] = pack[i]; m[k * 4 + 3] = y - rock[i] < 0.06 ? 1 : 0;
       if (y < lo) lo = y; if (y > hi) hi = y;
     }
     g.attributes.position.needsUpdate = g.attributes.normal.needsUpdate = g.attributes.mat.needsUpdate = g.attributes.pave.needsUpdate = true;
@@ -284,7 +285,8 @@ export class Things {
     this.farPine = new THREE.InstancedMesh(f.geometry(), toon, TREES); this.farPine.frustumCulled = false; scene.add(this.farPine); this.tm = new Float32Array(TREES * 16); this.rm = new Float32Array(ROCKS * 16); this.eye = new THREE.Vector3(1e9, 0, 0); this.dir = new THREE.Vector3();
     const b = new Builder(); b.boulder(1, '#8d8a84', '#5f8a3a'); const rg = b.geometry();
     this.rock = [new THREE.InstancedMesh(rg, toon, ROCKS), new THREE.InstancedMesh(rg, outline(.04), ROCKS)];
-    for (const m of [...this.pine, ...this.rock]) { m.frustumCulled = false; scene.add(m); }
+    const cb = new Builder(); cb.boulder(1, '#8f8b84', '#a8a49c'); const cg = cb.geometry(); this.chips = [new THREE.InstancedMesh(cg, toon, ROCKS), new THREE.InstancedMesh(cg, outline(.05), ROCKS)]; this.chips[0].castShadow = this.chips[0].receiveShadow = true; // fresh pieces have no grass on them
+    for (const m of [...this.pine, ...this.rock, ...this.chips]) { m.frustumCulled = false; scene.add(m); }
     this.pine[0].castShadow = this.pine[0].receiveShadow = this.rock[0].castShadow = this.rock[0].receiveShadow = true;
     this.refresh();
   }
@@ -298,11 +300,12 @@ export class Things {
   // Sort everything into near, far and behind the camera. Near trees get ink and shadows, far ones are plain.
   arrange(cam, all) {
     cam.getWorldDirection(D); if (!all && !this.moved && this.eye.distanceToSquared(cam.position) < 4 && D.dot(this.dir) > .99) return; this.moved = false; this.eye.copy(cam.position); this.dir.copy(D);
-    const X = cam.position.x, Z = cam.position.z, L = Math.hypot(D.x, D.z) || 1, dx = D.x / L, dz = D.z / L, [pa, pb] = this.pine, A = pa.instanceMatrix.array, F = this.farPine.instanceMatrix.array, B = this.rock[0].instanceMatrix.array, tm = this.tm, rm = this.rm; let n = 0, f = 0, r = 0;
+    const X = cam.position.x, Z = cam.position.z, L = Math.hypot(D.x, D.z) || 1, dx = D.x / L, dz = D.z / L, [pa, pb] = this.pine, A = pa.instanceMatrix.array, F = this.farPine.instanceMatrix.array, B = this.rock[0].instanceMatrix.array, tm = this.tm, rm = this.rm, H = this.chips[0].instanceMatrix.array; let n = 0, f = 0, r = 0, c = 0;
     // Anything within 45 m stays, whichever way we look, because its shadow can still be in view.
     const seen = (x, z) => { const a = x - X, b = z - Z, d = Math.hypot(a, b); return d < 45 || (a * dx + b * dz) > d * .1 ? d : 1e9; };
     for (let i = 0; i < this.trees.length; i++) { const o = this.trees[i], d = seen(o.x, o.z); if (d > 1e8) continue; if (d < FAR) copy(tm, i * 16, A, n++ * 16); else copy(tm, i * 16, F, f++ * 16); }
-    for (let i = 0; i < this.rocks.length; i++) { const o = this.rocks[i]; if (seen(o.x, o.z) < 70 + o.r * 60) copy(rm, i * 16, B, r++ * 16); }
+    for (let i = 0; i < this.rocks.length; i++) { const o = this.rocks[i]; if (seen(o.x, o.z) < 70 + o.r * 60) o.chip ? copy(rm, i * 16, H, c++ * 16) : copy(rm, i * 16, B, r++ * 16); }
+    this.chips[1].instanceMatrix.array.set(H.subarray(0, c * 16)); this.chips.forEach(m => { m.count = c; m.instanceMatrix.needsUpdate = true; });
     pb.instanceMatrix.array.set(A.subarray(0, n * 16)); this.rock[1].instanceMatrix.array.set(B.subarray(0, r * 16)); pa.count = pb.count = n; this.farPine.count = f; this.rock.forEach(m => { m.count = r; m.instanceMatrix.needsUpdate = true; }); for (const m of [pa, pb, this.farPine]) m.instanceMatrix.needsUpdate = true;
   }
   // Trees and boulders for a newly bought plot.
