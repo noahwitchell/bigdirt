@@ -1,0 +1,14 @@
+import { Terrain } from '../js/terrain.js';
+let fail = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, x); if (!c) fail++; };
+const t = new Terrain(); t.active.fill(1); const mv = t.slump(20); ok('natural map is nearly stable', mv < 40, mv.toFixed(2));
+const g0 = t.grass.slice(), f0 = t.firm.slice(), v0 = t.volume(); let load = 0, lost = 0;
+const run = (x, z0, z1, depth, o, cap = 10) => { for (let z = z0; z < z1; z += .07) { const p = t.lie(x, z, 0, .5, 8, 3), r = t.cut(x, z, 0, 4, (i, u, v) => p.y + p.v * v + p.u * u - depth, o, load, cap); load = r.load; t.slump(2); } t.clearWall(); };
+run(-5, -35, -25, 0, { scrape: 1 }); ok('scrape clears grass', t.grass[t.index(-5, -30)] === 0); ok('scrape stays shallow', Math.abs(f0[t.index(-5, -30)] - t.height(-5, -30)) < .08, (f0[t.index(-5, -30)] - t.height(-5, -30)).toFixed(3));
+run(2, -45, -33, .2, { bite: 1, fill: 1 }); ok('dig fills the blade', load > 5, load.toFixed(1)); ok('volume kept', Math.abs(t.volume() + load - v0) < .5, (t.volume() + load - v0).toFixed(4));
+const top0 = t.height(10, -38.9); for (let i = 0; i < 200; i++) { const a = Math.min(load, .07); lost += t.pour(10, -40, 0, 4, a); load -= a; t.slump(2); } for (let i = 0; i < 400; i++) t.slump(2);
+ok('pour builds a mound', t.height(10, -38.9) - top0 > 1, (t.height(10, -38.9) - top0).toFixed(2)); ok('volume kept after pouring', Math.abs(t.volume() + load + lost - v0) < .5);
+const f1 = t.firm.slice(); run(10, -43, -35, 0, {}); ok('push leaves firm ground', t.firm[t.index(10, -39)] >= f1[t.index(10, -39)] - .01); ok('push moves the mound', t.height(10, -39) - top0 < .4, (t.height(10, -39) - top0).toFixed(2));
+load = 0; const y = t.height(-15, -45) ; for (let k = 0; k < 8; k++) for (let z = -45; z < -33; z += .07) { const p = t.lie(-15, z, 0, -3, 6, 2.5), r = t.cut(-15, z, 0, 4, (i, u, v) => Math.max(y - .3, p.y + p.v * v + p.u * u - .35), { bite: 1, fill: 1, trim: 1 }, load, 6); load = r.load; t.slump(1); } t.clearWall();
+let lo = 9, hi = -9; for (let z = -43; z < -35; z += .5) for (let x = -16.5; x <= -13.5; x += .5) { const e = t.height(x, z) - y + .3; lo = Math.min(lo, e); hi = Math.max(hi, e); } ok('grader leaves it flat', hi - lo < .1, `${lo.toFixed(3)} to ${hi.toFixed(3)}`);
+let laid = 0; for (let z = -43; z < -35; z += .1) laid += t.lay(-15, z, 0, 4).laid; ok('asphalt on graded ground', laid > 100, laid); ok('no asphalt on grass', t.lay(40, -40, 0, 4).laid === 0);
+for (let i = 0; i < 3000; i++) t.slump(1); ok('settles', !t.active.some(Boolean)); ok('never below rock', t.h.every((h, i) => h >= t.rock[i] - 1e-3)); ok('no NaN', [t.h, t.firm, t.loose].every(a => a.every(Number.isFinite))); process.exit(fail);

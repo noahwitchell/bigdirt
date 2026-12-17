@@ -1,0 +1,7 @@
+// A graded road with small bumps left in it has to come out smooth; a big one has to be refused.
+import { Terrain } from '../js/terrain.js';
+let fail = 0; const ok = (n, c, x = '') => { console.log(c ? 'ok  ' : 'FAIL', n, x); if (!c) fail++; };
+const run = (bumps, graded = true) => { const t = new Terrain(), X = -30, bed = {}; t.box(X, -48, 0, -4, 4, -14, 14, i => { if (graded) { t.pack[i] = 1; t.grass[i] = 0; } }); for (const [x, z, a] of bumps) t.box(X + x, z, 0, -.9, .9, -.9, .9, i => { t.h[i] += a; t.firm[i] = t.h[i]; t.pack[i] = .3; });
+  let laid = 0, no = 0; for (let z = -58; z < -38; z += .08) { const o = t.lay(X, z, 0, 4.1, bed); laid += o.laid; no += !o.ok; if (!o.ok) bed.on = false; } let step = 0; for (let z = -57; z < -39; z += .5) for (let x = -1.5; x <= 1.5; x += .5) step = Math.max(step, Math.abs(t.height(X + x, z) - t.height(X + x, z + .5) - (t.height(X + x, z - 1) - t.height(X + x, z + 1.5)) / 2.5 * .5)); return { laid, no, step: +step.toFixed(3) }; };
+const a = run([]), b = run([[.5, -54, .16], [-1, -50, -.14], [1, -46, .22], [0, -42, .1]]), c = run([[0, -48, .9]]), d = run([], false);
+ok('clean road', a.no === 0 && a.step < .05, JSON.stringify(a)); ok('small bumps are ironed flat', b.no === 0 && b.step < .06, JSON.stringify(b)); ok('a big lump is refused', c.no > 5, JSON.stringify(c)); ok('never on ungraded ground', d.laid === 0, JSON.stringify(d)); process.exit(fail);
