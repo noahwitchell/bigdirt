@@ -225,12 +225,14 @@ export class Guide {
 
 // Painted dashes down the middle of paved road.
 export class Stripes {
-  constructor(scene, t) { this.t = t; this.list = []; this.max = 3000; this.tiles = new Set(); const g = new THREE.PlaneGeometry(.16, 1.5); g.rotateX(-Math.PI / 2); this.mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: '#ffd25a', polygonOffset: true, polygonOffsetFactor: -2 }), this.max); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.count = 0; scene.add(this.mesh); }
-  add(x, z, a) { if (this.list.length < this.max) { this.list.push([x, z, a]); this.refresh(); } }
+  constructor(scene, t) { this.t = t; this.list = []; this.max = 6000; this.tiles = new Set(); const g = new THREE.PlaneGeometry(.16, 1.5); g.rotateX(-Math.PI / 2); this.mesh = new THREE.InstancedMesh(g, new THREE.MeshLambertMaterial({ color: '#ffffff', polygonOffset: true, polygonOffsetFactor: -2 }), this.max); this.mesh.setColorAt(0, YELLOW); this.mesh.receiveShadow = true; this.mesh.frustumCulled = false; this.mesh.count = 0; scene.add(this.mesh); }
+  // [x, z, angle, white]. A spot already painted the same color is skipped, so going over a line twice costs nothing.
+  add(x, z, a, white = 0) { if (this.list.length >= this.max) return false; for (let i = this.list.length - 1, n = 0; i >= 0 && n < 4000; i--, n++) { const o = this.list[i]; if (Math.abs(o[0] - x) < .45 && Math.abs(o[1] - z) < .45 && (o[3] || 0) === white && Math.abs(Math.sin(o[2] - a)) < .5) return false; } this.list.push(white ? [x, z, a, 1] : [x, z, a]); this.refresh(); return true; }
   update() { const d = this.t.dirty; for (const i of this.tiles) if (d[i]) return this.refresh(); } // only when the ground under some of them changed
-  refresh() { let n = 0; this.tiles.clear(); for (const [x, z, a] of this.list) { this.tiles.add(Math.min((z + HALF) / CELL / TILE | 0, TILES - 1) * TILES + Math.min((x + HALF) / CELL / TILE | 0, TILES - 1)); if (this.t.pave[this.t.index(x, z)] < .5) continue; const s = Math.sin(a), c = Math.cos(a), f = this.t.height(x + s * .7, z + c * .7), b = this.t.height(x - s * .7, z - c * .7);
-    M.compose(P.set(x, (f + b) / 2 + .035, z), Q.setFromEuler(E.set(-Math.atan2(f - b, 1.4), a, 0, 'YXZ')), S.setScalar(1)); this.mesh.setMatrixAt(n++, M); } E.order = 'XYZ'; this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; }
+  refresh() { let n = 0; this.tiles.clear(); for (const [x, z, a, w] of this.list) { this.tiles.add(Math.min((z + HALF) / CELL / TILE | 0, TILES - 1) * TILES + Math.min((x + HALF) / CELL / TILE | 0, TILES - 1)); if (this.t.pave[this.t.index(x, z)] < .5) continue; const s = Math.sin(a), c = Math.cos(a), f = this.t.height(x + s * .7, z + c * .7), b = this.t.height(x - s * .7, z - c * .7);
+    M.compose(P.set(x, (f + b) / 2 + .035, z), Q.setFromEuler(E.set(-Math.atan2(f - b, 1.4), a, 0, 'YXZ')), S.setScalar(1)); this.mesh.setMatrixAt(n, M); this.mesh.setColorAt(n++, w ? WHITE : YELLOW); } E.order = 'XYZ'; this.mesh.count = n; this.mesh.instanceMatrix.needsUpdate = true; this.mesh.instanceColor.needsUpdate = true; }
 }
+const YELLOW = new THREE.Color('#ffd25a'), WHITE = new THREE.Color('#f2f2ee');
 
 export function lumberYard(scene, t) {
   const b = new Builder(), y = t.height(YARD.x, YARD.z), g = new THREE.Group();

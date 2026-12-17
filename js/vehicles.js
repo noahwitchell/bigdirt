@@ -118,20 +118,33 @@ export class Paver extends Machine {
     this.rough = 0; const s = Math.sin(this.heading), c = Math.cos(this.heading), x = this.x - s * 2.45, z = this.z - c * 2.45;
     if (this.on && this.speed > .05) { const o = this.t.lay(x, z, this.heading, 4.1, this.bed ||= {}); this.laid += o.laid * .25; this.rough = o.rough / (o.cells || 1); this.bump = !!o.big; if (o.ok) { if (this.lastLay) this.lanes.add(...this.lastLay, x, z); this.lastLay = [x, z]; } else { this.lastLay = null; this.bed.on = false; }
       if (o.laid) { this.tracks.add(x, z, 4.2, .8, this.heading, 0); if (Math.random() < .25) this.bits.puff(x + (Math.random() - .5) * 3, this.y + .3, z + (Math.random() - .5), .8, .1); this.fresh = 1; } else this.fresh = Math.max(0, (this.fresh || 0) - this.speed * dt);
-      if (this.fresh && this.rough < .3) { this.dash += this.speed * dt; if (this.dash > 3.4) { this.dash = 0; this.stripes.add(x - s, z - c, this.heading); } } }
+    }
     else this.lastLay = null; this.drive(dt, inp, this.on ? .75 : 1); this.pose();
   }
 }
 
 export class Truck extends Machine {
   constructor(...a) { super(...a); this.len = 3.2; this.wide = 1; this.tread = .42; this.top = 17; this.r = 3.2; this.logs = 0; this.fly = null; this.arm = 0; this.reach = -.25; this.place(16, -30, 0); }
-  grip() { const t = this.t, i = t.index(this.x, this.z), g = t.pave[i] > .5 ? 1 : t.pack[i] > .8 ? .78 : t.grass[i] > .5 ? .44 : .52; this.surface = ease(this.surface ?? g, g, 2, 1 / 60); return this.surface * (1 - this.logs * (this.drag ?? .035)) * (this.climbing ? .0 : 1); }
+  grip() { const t = this.t, i = t.index(this.x, this.z), g = t.pave[i] > .5 ? 1 : t.pack[i] > .8 ? .78 : t.grass[i] > .5 ? .44 : .52; this.surface = ease(this.surface ?? g, g, 2, 1 / 60); const n = this.model.logs.length; return this.surface * (1 - (Math.min(this.logs, n) + Math.max(0, this.logs - n) * .5) * (this.drag ?? .035)) * (this.climbing ? .0 : 1); }
   blocked(x, z, dir) { const s = Math.sin(this.heading) * dir, c = Math.cos(this.heading) * dir; return !!this.things.nearest(x + s * 4, z + c * 4, 1); }
   atYard() { return Math.abs(this.x - YARD.x) < 7 && Math.abs(this.z - (YARD.z - 3.5)) < 5.5; }
   near() { return this.things.trees.some(o => o.down && Math.hypot(o.x + Math.sin(o.dir) * 2.4 * o.s - this.x, o.z + Math.cos(o.dir) * 2.4 * o.s - this.z) < 8); }
-  get max() { return this.model.logs.length; }
-  setRack(big) { this.model.setRack(big); this.logs = Math.min(this.logs, this.max); this.pose(); }
-  slot(i) { const l = this.model.logs[i]; l.updateWorldMatrix(true, false); return l.matrixWorld; }
+  get slots() { return this.trailer ? [...this.model.logs, ...this.trailer.logs] : this.model.logs; }
+  get max() { return this.slots.length; }
+  setRack(big) { this.model.setRack(big); this.towed?.setRack(big); this.logs = Math.min(this.logs, this.max); this.pose(); }
+  setTrailer(on) { this.trailer = on ? this.towed : null; if (this.towed) this.towed.root.visible = !!on; this.logs = Math.min(this.logs, this.max); this.hook = null; this.pose(); }
+  slot(i) { const l = this.slots[i]; l.updateWorldMatrix(true, false); return l.matrixWorld; }
+  place(...a) { this.hook = null; super.place(...a); }
+  // The trailer's axles follow the hitch, the way a real one does. It never folds past a sharp bend.
+  follow() {
+    const m = this.trailer; if (!m) return; const s = Math.sin(this.heading), c = Math.cos(this.heading), hx = this.x - s * 4.5, hz = this.z - c * 4.5, A = 6.3;
+    let k = this.hook; if (!k) k = this.hook = { ax: hx - s * A, az: hz - c * A };
+    let a = Math.atan2(hx - k.ax, hz - k.az), d = a - this.heading; d = Math.atan2(Math.sin(d), Math.cos(d)); a = this.heading + clamp(d, -1.2, 1.2);
+    k.ax = hx - Math.sin(a) * A; k.az = hz - Math.cos(a) * A; [k.ax, k.az] = this.t.hold(k.ax, k.az, 1); k.a = a;
+    const yh = this.y - Math.sin(this.pitch) * 4.5, ya = this.t.height(k.ax, k.az), roll = this.t.height(k.ax - Math.cos(a) * 1.1, k.az + Math.sin(a) * 1.1) - this.t.height(k.ax + Math.cos(a) * 1.1, k.az - Math.sin(a) * 1.1);
+    const hy = Math.max(this.t.height(hx, hz), Math.min(yh, this.t.height(hx, hz) + .6)), r = m.root; r.position.set(hx, hy, hz); r.rotation.set(-Math.atan2(hy - ya, A), a, -Math.atan2(roll, 2.2) * .7, 'YXZ');
+    const moved = Math.hypot(k.ax - (k.px ?? k.ax), k.az - (k.pz ?? k.az)); m.roll(moved * Math.sign(this.speed || 1)); k.px = k.ax; k.pz = k.az;
+  }
   grab() {
     if (this.fly || this.logs >= this.model.logs.length) return false; const o = this.things.take(this.x, this.z, 8); if (!o) return false;
     const L = 2.4 * o.s; this.fly = { k: 0, x: o.x + Math.sin(o.dir) * L, z: o.z + Math.cos(o.dir) * L, dir: o.dir }; this.fly.y = this.t.height(this.fly.x, this.fly.z) + .4; for (let i = 0; i < 10; i++) this.bits.puff(this.fly.x + (Math.random() - .5) * 3, this.fly.y, this.fly.z + (Math.random() - .5) * 3, 1, .2); return true;
@@ -142,7 +155,7 @@ export class Truck extends Machine {
     else if (this.logs) aim = 0;
     let da = aim - this.arm; da = Math.atan2(Math.sin(da), Math.cos(da)); this.arm += da * (1 - Math.exp(-6 * dt)); this.reach = ease(this.reach, reach, 6, dt); this.drive(dt, inp, 1, 1.5); this.pose();
   }
-  pose() { super.pose(); const m = this.model; m.logs.forEach((l, i) => { l.visible = i < this.logs; }); m.crane.rotation.y = this.arm; m.boom.rotation.x = this.reach; }
+  pose() { super.pose(); const m = this.model, n = m.logs.length; m.logs.forEach((l, i) => { l.visible = i < this.logs; }); if (this.trailer) { this.trailer.logs.forEach((l, i) => { l.visible = i + n < this.logs; }); this.follow(); } m.crane.rotation.y = this.arm; m.boom.rotation.x = this.reach; }
 }
 
 const aimWobble = t => t ? Math.sin(t * 3.1) * .035 + Math.sin(t * 5.3) * .02 : 0; // a little life at the balance point
@@ -269,4 +282,60 @@ export class Bike {
   pose() { const m = this.model, p = this.pitch, w = p + this.wheelie, f = .68 * (Math.cos(w) - Math.cos(p)), h = .68 * (Math.sin(w) - Math.sin(p)); // tips about the back wheel
     m.root.position.set(this.x + Math.sin(this.heading) * f, this.y + h, this.z + Math.cos(this.heading) * f); m.root.rotation.set(-w, this.heading, 0, 'YXZ'); m.crouch(this.body); m.lean.rotation.z = this.lean; m.front.rotation.y = -this.steer * .42; m.fw.rotation.x = m.rw.rotation.x = this.spin;
     const up = this.squash + (this.grounded ? 0 : .04); m.rider.position.y = up * 1.2; m.rider.position.z = clamp(up, -.1, .1) * -.5; m.lean.position.y = Math.min(0, this.squash * .4); }
+}
+
+// Wheel loader: lower the bucket and drive into a pile to fill it. It lifts by itself when full.
+// Dump tips it out in front: into the dump truck, at the refinery, or on the ground.
+export class Loader extends Machine {
+  constructor(...a) { super(...a); this.len = 1.9; this.wide = 1.12; this.tread = .5; this.top = 9; this.r = 2.7; this.w = 3; this.cap = 10; this.load = 0; this.ore = []; this.down = false; this.dug = 0; this.tipping = 0; this.h = .7; this.tip = -.45; this.place(32, -30, 0); }
+  place(...a) { this.tipping = 0; super.place(...a); }
+  get held() { return this.load > .02 || this.ore.length > 0; }
+  grip() { return (this.down ? .75 : 1) * (1 - this.load / this.cap * .12); }
+  front(d = 3.6) { const s = Math.sin(this.heading), c = Math.cos(this.heading); return [this.x + s * d, this.z + c * d]; }
+  bed() { const [x, z] = this.front(3.9); return this.hauler?.covers(x, z, 1.3) ? this.hauler : null; }
+  setDown(on) { if (this.tipping) return false; this.down = on; return true; }
+  act() { if (this.tipping) return 'busy'; if (!this.held) return 'empty'; this.down = false; this.tipping = 1.6; this.over = this.bed(); this.poured = false; return 'ok'; }
+  step(dt, inp) {
+    const t = this.t, s = Math.sin(this.heading), c = Math.cos(this.heading), [bx, bz] = this.front(3.4); this.note = null; let work = 0; t.clearWall();
+    if (this.down && this.speed > .05 && t.inside(bx, bz, .6)) {
+      if (this.load < this.cap - .05) {
+        const p = t.lie(bx, bz, this.heading, .2, 2.4, 1.6); p.v = clamp(p.v, -.4, .4); p.u = clamp(p.u, -.2, .2);
+        const o = t.cut(bx, bz, this.heading, this.w, (i, u, v) => p.y + p.v * v + p.u * u - .14, { bite: true }, this.load, this.cap); this.load = Math.min(this.cap, o.load); work = o.moved; this.dug += o.moved;
+        if (o.moved > .0005) { this.tracks.add(bx, bz, this.w, .5, this.heading, 0); this.clods(bx + s * .5, bz + c * .5, o.moved * 25, this.w); }
+      }
+      const R = this.things.rocks, i = R.findIndex(o => o.r <= .8 && Math.hypot(o.x - bx - s * .5, o.z - bz - c * .5) < 1.5 + o.r * .3);
+      if (i >= 0 && this.ore.length < 4) { R.splice(i, 1); this.things.refresh(); this.ore.push(3); this.note = 'rock'; }
+      if (this.ore.length < 4) { const g = this.mine?.grab(bx, bz, 1.4, t.height(bx, bz) - .3, 4 - this.ore.length) || []; if (g.length) { this.ore.push(...g); this.note = 'ore'; } }
+      if (this.load >= this.cap - .05 || this.ore.length >= 4) { this.down = false; this.note = 'full'; }
+    }
+    if (this.tipping) { this.tipping = Math.max(0, this.tipping - dt); if (!this.poured && this.tipping < .8) { this.poured = true; this.unload(); } }
+    this.work = ease(this.work || 0, work / dt, 6, dt); const blunt = this.down || this.held;
+    const [dx, dz, ds] = this.drive(dt, this.tipping ? { x: inp.x, y: 0 } : inp, this.down ? .8 : 1); if (ds > 0 && this.things.shove(this.x, this.z, this.heading, this.w / 2, blunt ? 4.2 : 3.9, dx, dz) >= 1) { this.speed *= .6; this.jolt = .6; }
+    // Bucket height: rides the ground when down, carries low, goes high to clear the dump truck's sides.
+    const g = t.height(bx, bz) - this.y - Math.tan(clamp(this.pitch, -1, 1)) * 3.4, high = this.tipping && this.over;
+    this.h = ease(this.h, this.down ? clamp(g + .02, -.7, .6) : high ? Math.max(3.3, this.hauler.y - this.y + 2.9) : this.tipping ? clamp(g + 1.1, .4, 2) : .75, high || this.tipping ? 5 : 8, dt);
+    this.tip = ease(this.tip, this.tipping > .2 && this.tipping < 1.2 ? 1.05 : this.down ? 0 : -.5, 6, dt); this.pose();
+  }
+  unload() {
+    const [x, z] = this.front(3.9), bed = this.over && this.bed();
+    if (bed) { const put = bed.take(this.load, this.ore); this.load -= put.dirt; this.ore = this.ore.slice(put.ore); if (this.load < .05) this.load = 0; if (this.held) this.note = 'bed full'; bed.jolt = .25; return; }
+    if (this.refinery?.at(x, z)) { this.sold = this.ore; this.ore = []; this.load = 0; return; }
+    const left = this.t.pour(x - Math.sin(this.heading) * 1.2, z - Math.cos(this.heading) * 1.2, this.heading, this.w, this.load); this.load = 0; if (this.ore.length) this.mine?.drop(x, z, this.ore); this.ore = [];
+    this.clods(x, z, 3, this.w, .3); this.bits.puff(x, this.t.height(x, z) + .5, z, 1.8, .25); this.jolt = .25; void left;
+  }
+  pose() { super.pose(); const m = this.model; m.aim(this.h, this.tip); m.dirt.set(Math.min(1, this.load / this.cap)); m.gems.forEach((g, i) => g.set(this.ore[i] ?? -1)); }
+}
+
+// Road painter: paints a line down the middle of where it drives, but only onto asphalt.
+export const PAINTS = [{ name: 'Yellow Dashes', gap: 3.4, white: 0 }, { name: 'Yellow Line', gap: 1.3, white: 0 }, { name: 'White Line', gap: 1.3, white: 1 }];
+export class Painter extends Machine {
+  constructor(...a) { super(...a); this.len = 1.75; this.wide = .95; this.tread = .38; this.top = 8; this.r = 2.6; this.on = false; this.kind = 0; this.run = 0; this.painted = 0; this.dry = 0; this.place(-32, -30, 0); }
+  step(dt, inp) {
+    const t = this.t, s = Math.sin(this.heading), c = Math.cos(this.heading), x = this.x - s * 3.75, z = this.z - c * 3.75, P = PAINTS[this.kind]; this.dry = Math.max(0, this.dry - dt);
+    if (this.on && Math.abs(this.speed) > .3) {
+      if (t.pave[t.index(x, z)] < .5) { this.run = P.gap; this.dry = .5; }
+      else { this.run += Math.abs(this.speed) * dt; if (this.run >= P.gap) { this.run = 0; if (this.stripes.add(x, z, this.heading, P.white)) this.painted++; if (Math.random() < .5) this.bits.puff(x, t.height(x, z) + .25, z, .5, .12); } }
+    } else this.run = P.gap;
+    this.drive(dt, inp, this.on ? .8 : 1); this.pose();
+  }
 }

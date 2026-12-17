@@ -5,8 +5,11 @@ export const SHOP = [
   { id: 'rack', kind: 'Upgrade', name: 'Taller Log Rack', price: 360, tip: 'The log truck carries 9 logs instead of 6.' },
   { id: 'tune', kind: 'Upgrade', name: 'Faster Dirt Bike', price: 300, tip: 'More speed and bigger jumps.' },
   { id: 'paver', kind: 'Machine', name: 'Paver', price: 480, tip: 'Lays asphalt on graded roads. The fastest road there is.' },
+  { id: 'painter', kind: 'Machine', name: 'Road Painter', price: 300, needs: 'paver', tip: 'Paints yellow and white lines on asphalt, right down the middle of where you drive.' },
+  { id: 'trailer', kind: 'Upgrade', name: 'Log Trailer', price: 650, tip: 'Hooks on behind the log truck and carries just as many logs again.' },
   { id: 'wide', kind: 'Upgrade', name: 'Wider Grader Blade', price: 480, needs: 'grader', tip: 'Smooths a third more road on every pass.' },
   { id: 'excavator', kind: 'Machine', name: 'Excavator', price: 800, tip: 'Digs deep holes, finds buried minerals and picks up rocks.' },
+  { id: 'loader', kind: 'Machine', name: 'Wheel Loader', price: 750, tip: 'Scoops up dirt, rubble and rocks, and dumps them in the dump truck or anywhere you like.' },
   { id: 'hauler', kind: 'Machine', name: 'Dump Truck', price: 640, needs: 'excavator', tip: 'Carries dirt and minerals. The refinery pays for minerals.' },
   { id: 'bucket', kind: 'Upgrade', name: 'Bigger Excavator Bucket', price: 600, needs: 'excavator', tip: 'Every scoop takes twice as much.' },
   { id: 'hammer', kind: 'Upgrade', name: 'Jackhammer', price: 700, needs: 'excavator', tip: 'Fits on the excavator. Breaks solid rock into rubble you can dig.' },
@@ -27,5 +30,5 @@ export function fit(stats, ms) {
   dozer.w = on('blade') ? 5.2 : 4; dozer.cap = on('blade') ? 40 : 20; dozer.model.face.scale.x = dozer.w / 4;
   grader.w = on('wide') ? 5.4 : 4; grader.model.blade.scale.x = grader.w / 4;
   truck.setRack(on('rack')); truck.top = on('engine') ? 22 : 17; truck.drag = on('engine') ? .012 : .035; bike.tune = on('tune') ? 1.18 : 1;
-  excavator.bite = on('bucket') ? 1.8 : 1.45; excavator.deep = on('bucket') ? 1.15 : .85; excavator.model.bucket.scale.setScalar(on('bucket') ? 1.25 : 1); hauler.owned = on('hauler');
+  excavator.bite = on('bucket') ? 1.8 : 1.45; excavator.deep = on('bucket') ? 1.15 : .85; excavator.model.bucket.scale.setScalar(on('bucket') ? 1.25 : 1); hauler.owned = on('hauler'); truck.setTrailer(on('trailer'));
 }

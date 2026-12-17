@@ -182,3 +182,48 @@ export function makeHauler() {
   const dirt = mound(2.26, L - .4, 1.5); dirt.position.set(0, .16, L / 2 - .1); bed.add(dirt); const gems = Array.from({ length: 12 }, (_, i) => { const g = lump(.3); g.position.set((i % 3 - 1) * .68, .4, .6 + Math.floor(i / 3) * 1.05 + (i % 2) * .2); bed.add(g); return g; });
   return { root, ...w, bed, dirt, gems };
 }
+
+// Wheel loader: bends in the middle to steer. The front half carries the arms and a wide bucket.
+export function makeLoader() {
+  const root = new THREE.Group(), b = new Builder(), C = '#2bb3c0', D = '#1b7d87', R = .78;
+  b.box(1.3, .45, 3.0, 0, 1.05, -1.6, DARK); b.side([[-3.15, 1.0], [-.9, 1.0], [-.75, 2.05], [-2.9, 2.05], [-3.25, 1.7]], 1.6, 0, C, .08); b.box(2.0, .7, .45, 0, 1.05, -3.25, DARK, {}, .06); for (let i = 0; i < 4; i++) b.box(1.1, .06, .05, 0, 1.3 + i * .14, -3.27, STEEL);
+  for (const s of [-1, 1]) { b.box(.7, .12, 1.7, s * 1.12, 1.72, -1.7, D, {}, .03); b.box(.16, .12, .1, s * .55, 1.75, -3.3, CREAM); } b.cyl(.08, .08, .8, 8, .5, 2.4, -2.4, DARK); b.cyl(.09, .11, .17, 8, -.4, 2.1, -2.8, ORANGE);
+  cab(b, -.35, 1.65, 1.45, 1.6, 1.3, C); b.cyl(.28, .28, .7, 10, 0, 1.05, 0, STEEL); root.add(b.mesh());
+  const rear = [], front = new THREE.Group(); root.add(front); const tires = [];
+  for (const s of [-1, 1]) { const r = tire(R, .58, CREAM); r.position.set(s * 1.12, R, -1.7); root.add(r); tires.push(r); const f = tire(R, .58, CREAM); f.position.set(s * 1.12, R, 1.7); front.add(f); tires.push(f); }
+  const fb = new Builder(); fb.box(1.0, .55, 2.6, 0, 1.05, 1.2, DARK); for (const s of [-1, 1]) fb.box(.7, .12, 1.7, s * 1.12, 1.72, 1.7, D, {}, .03); fb.box(1.2, .5, .4, 0, 1.35, .45, C, {}, .05); for (const s of [-1, 1]) fb.box(.18, .14, .1, s * .45, 1.65, .2, CREAM); front.add(fb.mesh());
+  // Arms swing from up by the cab; the bucket stays level on the end of them.
+  const L = 3.2, boom = new THREE.Group(); boom.position.set(0, 2.15, .15); front.add(boom);
+  const ab = new Builder(); for (const s of [-1, 1]) ab.side([[-.25, -.2], [.25, -.24], [L - .2, -.14], [L + .14, 0], [L - .2, .16], [.25, .24], [-.25, .2]], .2, s * .95, C, .03); ab.box(2.1, .22, .26, 0, 0, 1.4, D, {}, .03); ab.cyl(.15, .15, 2.3, 10, 0, 0, 0, DARK, { z: Math.PI / 2 }); for (const s of [-1, 1]) ab.bar([s * .5, -.9, -.1], [s * .5, -.05, 1.6], .07, STEEL); boom.add(ab.mesh());
+  const bucket = new THREE.Group(); bucket.position.z = L; boom.add(bucket); const bk = new Builder(), W = 3.0;
+  bk.side([[-.05, .35], [.1, .38], [.05, -.42], [1.15, -.52], [1.3, -.64], [-.1, -.6], [-.16, .28]], W, 0, '#5d6068', .03); for (const s of [-1, 1]) bk.side([[-.1, .36], [.55, .12], [1.28, -.5], [1.2, -.64], [-.12, -.6]], .07, s * (W / 2), '#4a4c54', .015); bk.box(W, .1, .12, 0, -.62, 1.3, STEEL); bk.cyl(.13, .13, 2.0, 10, 0, 0, 0, DARK, { z: Math.PI / 2 }); bucket.add(bk.mesh());
+  const dirt = mound(2.7, .95, .55, 5, 4); dirt.position.set(0, -.5, .55); bucket.add(dirt);
+  const gems = [[-.8, .5], [.7, .6], [0, .35], [.2, .85]].map(([x, z]) => { const g = lump(.3); g.position.set(x, -.3, z); bucket.add(g); return g; });
+  // Bucket bottom `h` meters above the ground under the machine, tipped forward by `tip` radians.
+  const aim = (h, tip) => { const a = Math.asin(Math.max(-1, Math.min(1, (h + .62 - 2.15) / L))); boom.rotation.x = -a; bucket.rotation.x = a + tip; };
+  return { root, front, boom, bucket, dirt, gems, aim, roll: d => tires.forEach(t => { t.rotation.x += d / R; }), steer: a => { front.rotation.y = a * 1.3; } };
+}
+
+// Road painter: a small truck with a paint tank and a spray bar out the back.
+export function makePainter() {
+  const root = new THREE.Group(), b = new Builder(), C = '#eef0f3', D = '#d9443a', Y = '#ffd25a';
+  b.box(1.0, .26, 5.0, 0, .75, -.4, DARK); b.box(2.0, .5, 1.3, 0, .82, 1.6, C, {}, .07); b.side([[.9, .95], [2.35, .95], [2.35, 1.5], [1.8, 1.7], [.9, 1.7]], 1.8, 0, C, .07); cab(b, .6, 1.05, 1.8, 1.55, 1.1, D);
+  for (const s of [-1, 1]) { b.box(.3, .22, .1, s * .62, 1.15, 2.37, CREAM); b.box(.6, .1, 1.2, s * .95, 1.25, 1.55, D); b.box(.6, .1, 1.5, s * .95, 1.25, -1.9, DARK); }
+  b.box(2.1, .16, 3.0, 0, 1.0, -1.75, '#53565f'); b.cyl(.72, .72, 2.4, 16, 0, 1.85, -1.8, Y, { x: Math.PI / 2 }); for (const z of [-2.7, -.9]) b.cyl(.76, .76, .12, 16, 0, 1.85, z, D, { x: Math.PI / 2 }); b.cyl(.2, .2, .2, 10, 0, 2.62, -1.4, DARK);
+  for (let i = 0; i < 6; i++) b.box(.32, .06, .3, (i - 2.5) * .34, 1.1, -3.3, i % 2 ? D : C); // striped back board
+  b.bar([0, .9, -3.2], [0, .5, -3.7], .07, STEEL); b.box(.5, .14, .3, 0, .45, -3.75, DARK); for (const s of [-1, 0, 1]) b.cyl(.06, .03, .14, 8, s * .14, .32, -3.75, Y);
+  root.add(b.mesh()); return { root, ...wheels(root, [[1.6, .95, 1], [-1.9, .95]], .5, .38, CREAM) };
+}
+
+// Log trailer: hooks on behind the log truck. Its origin is the hitch; it trails toward -z.
+export function makeTrailer() {
+  const root = new THREE.Group(), b = new Builder(), C = '#e0483e', D = '#a12f2b';
+  b.bar([0, .95, 0], [0, .95, -1.9], .09, DARK); b.box(1.0, .26, 5.6, 0, .95, -4.5, DARK); b.cyl(.14, .14, .2, 8, 0, .95, 0, STEEL);
+  for (const z of [-2.5, -6.4]) { b.box(2.3, .2, .24, 0, 1.15, z, D); for (const s of [-1, 1]) b.box(.15, 1.5, .2, s * 1.1, 1.9, z, STEEL); }
+  for (const s of [-1, 1]) { b.box(.6, .1, 2.4, s * 1.0, 1.42, -6.3, C); b.box(.18, .14, .06, s * .9, 1.1, -7.32, D); }
+  root.add(b.mesh()); const w = wheels(root, [[-5.7, 1.0], [-6.9, 1.0]], .58, .46, CREAM);
+  const slots = [[-.64, 1.55], [0, 1.55], [.64, 1.55], [-.32, 2.08], [.32, 2.08], [0, 2.6]], tall = [1.55, 2.09, 2.63].flatMap(y => [-.66, 0, .66].map(x => [x, y])), all = tall.map(() => { const l = makeLog(); l.visible = false; root.add(l); return l; });
+  const ext = new Builder(); for (const z of [-2.5, -6.4]) for (const s of [-1, 1]) ext.box(.19, 1.0, .24, s * 1.1, 2.75, z, '#ffc93d'); const posts = ext.mesh(); posts.visible = false; root.add(posts);
+  const out = { root, ...w, logs: all.slice(0, 6), setRack: big => { posts.visible = big; const at = big ? tall : slots; all.forEach((l, i) => { if (at[i]) l.position.set(at[i][0], at[i][1], -4.45); else l.visible = false; }); out.logs = big ? all : all.slice(0, 6); } };
+  out.setRack(false); return out;
+}

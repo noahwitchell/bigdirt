@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><title>Big Dirt</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Big Dirt"><meta name="theme-color" content="#1b1c22">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="css/style.css?v=7"></head>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="css/style.css?v=8"></head>
 <body data-mode="dozer"><canvas id="game"></canvas><div id="loading">Moving dirt…</div>
 <div id="hud">
-  <nav class="switch"><button data-go="dozer">Bulldozer</button><button data-go="grader">Grader</button><button data-go="paver">Paver</button><button data-go="truck">Log Truck</button><button data-go="excavator">Excavator</button><button data-go="hauler">Dump Truck</button><button data-go="bike">Dirt Bike</button></nav>
+  <nav class="switch"><button data-go="dozer">Bulldozer</button><button data-go="grader">Grader</button><button data-go="paver">Paver</button><button data-go="painter">Painter</button><button data-go="truck">Log Truck</button><button data-go="excavator">Excavator</button><button data-go="loader">Loader</button><button data-go="hauler">Dump Truck</button><button data-go="bike">Dirt Bike</button></nav>
   <button id="open" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
   <div id="card"><div class="purse"><b id="money">$0</b><button id="shopBtn">Shop</button></div><div id="goal"><span id="goalText"></span><i><i id="goalBar"></i></i></div></div>
   <div id="toast" role="status"></div>
@@ -15,7 +15,9 @@
   <div class="right grader"><div class="lines"><button data-line="0"><svg viewBox="0 0 24 24"><path d="M3 15c4-7 7-7 10-2s5 3 8-2"/></svg>Smooth</button><button data-line="1"><svg viewBox="0 0 24 24"><path d="M3 12h18"/></svg>Flat</button><button data-line="2"><svg viewBox="0 0 24 24"><path d="M3 17L21 7"/></svg>Ramp Up</button><button data-line="3"><svg viewBox="0 0 24 24"><path d="M3 7l18 10"/></svg>Ramp Down</button><button id="blade" class="wide">Blade is up</button></div></div>
   <div class="right paver"><button id="pave" class="big">Lay asphalt</button></div>
   <div class="right truck"><button id="load" class="big"><span id="loadText">Pick up log</span><small id="logs">0 of 6 logs</small></button></div>
-  <div class="right excavator"><div class="tools"><button data-tool="bucket" aria-pressed="true">Bucket</button><button data-tool="hammer" aria-pressed="false">Jackhammer</button><button data-tool="claw" aria-pressed="false">Claw</button><button id="dig" class="big">Dig</button></div><div id="arm" aria-label="Move the arm"><div id="armnub"></div><span>Arm</span></div></div>
+  <div class="right excavator"><div class="tools"><button data-tool="bucket" class="opt" aria-pressed="true">Bucket</button><button data-tool="hammer" class="opt" aria-pressed="false">Jackhammer</button><button data-tool="claw" class="opt" aria-pressed="false">Claw</button><button id="dig" class="big">Dig</button></div><div id="arm" aria-label="Move the arm"><div id="armnub"></div><span>Arm</span></div></div>
+  <div class="right loader"><button id="scoop" class="big" aria-pressed="false">Lower bucket</button><button id="dumpL" class="big"><span>Dump</span><small id="scoopFill">Empty</small></button></div>
+  <div class="right painter"><div class="tools"><button data-paint="0" class="opt" aria-pressed="true">Yellow Dashes</button><button data-paint="1" class="opt" aria-pressed="false">Yellow Line</button><button data-paint="2" class="opt" aria-pressed="false">White Line</button></div><button id="paint" class="big" aria-pressed="false">Paint</button></div>
   <div class="right hauler"><button id="tipBtn" class="big"><span id="tipText">Dump</span><small id="cargo">Empty</small></button></div>
   <div class="right bike"><button id="brake">Brake</button><button id="gas">Go</button></div>
 </div>
