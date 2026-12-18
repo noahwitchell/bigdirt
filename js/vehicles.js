@@ -146,7 +146,7 @@ export class Truck extends Machine {
     const moved = Math.hypot(k.ax - (k.px ?? k.ax), k.az - (k.pz ?? k.az)); m.roll(moved * Math.sign(this.speed || 1)); k.px = k.ax; k.pz = k.az;
   }
   grab() {
-    if (this.fly || this.logs >= this.model.logs.length) return false; const o = this.things.take(this.x, this.z, 8); if (!o) return false;
+    if (this.fly || this.logs >= this.max) return false; const o = this.things.take(this.x, this.z, 8); if (!o) return false;
     const L = 2.4 * o.s; this.fly = { k: 0, x: o.x + Math.sin(o.dir) * L, z: o.z + Math.cos(o.dir) * L, dir: o.dir }; this.fly.y = this.t.height(this.fly.x, this.fly.z) + .4; for (let i = 0; i < 10; i++) this.bits.puff(this.fly.x + (Math.random() - .5) * 3, this.fly.y, this.fly.z + (Math.random() - .5) * 3, 1, .2); return true;
   }
   step(dt, inp) {
