@@ -47,7 +47,8 @@ export function makeDozer() {
   bl.box(W, .15, .07, 0, -.49, 2.93, STEEL, { x: -.3 });
   for (const s of [-1, 1]) { bl.side([[2.7, -.5], [3.12, -.5], [3.1, .5], [2.95, .78], [2.7, .7]], .08, s * (W / 2), DEEP, .02); arms.bar([s * 1.62, 0, 0], [s * 1.62, -.28, 2.75], .09, DEEP); bl.box(.16, .9, .12, s * .7, .1, 2.64, DEEP); arms.bar([s * .5, .5, 1.75], [s * .5, .35, 2.68], .06, STEEL); }
   bl.box(1.6, .1, .04, 0, .5, 2.95, CREAM);
-  const blade = new THREE.Group(), face = bl.mesh(), heap = makeHeap(3.9); heap.position.set(0, -.5, 2.95); face.add(heap); blade.add(face, arms.mesh()); // only the face gets wider blade.position.set(0, .55, 0); root.add(blade);
+  const blade = new THREE.Group(), face = bl.mesh(), heap = makeHeap(3.9); heap.position.set(0, -.5, 2.95); face.add(heap); blade.add(face, arms.mesh()); // only the face gets wider
+  blade.position.set(0, .55, 0); root.add(blade);
 
   const roll = trackPads(root);
   return { root, body, blade, face, roll, heap };
