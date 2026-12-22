@@ -228,3 +228,102 @@ export function makeTrailer() {
   const out = { root, ...w, logs: all.slice(0, 6), setRack: big => { posts.visible = big; const at = big ? tall : slots; all.forEach((l, i) => { if (at[i]) l.position.set(at[i][0], at[i][1], -4.45); else l.visible = false; }); out.logs = big ? all : all.slice(0, 6); } };
   out.setRack(false); return out;
 }
+
+// Track pads that run around any outline. `pts` is [z, y] corners, `x` the distance of each track from the middle.
+function trackLoop(root, pts, x, w, round = .16) {
+  const c = [], n = pts.length; for (let i = 0; i < n; i++) { const p = pts[i], a = pts[(i + n - 1) % n], b = pts[(i + 1) % n], cut = q => { const d = Math.hypot(q[0] - p[0], q[1] - p[1]), k = Math.min(.45, round / d); return [p[0] + (q[0] - p[0]) * k, p[1] + (q[1] - p[1]) * k]; }, A = cut(a), B = cut(b); for (const t of [0, .5, 1]) c.push([(1 - t) ** 2 * A[0] + 2 * t * (1 - t) * p[0] + t * t * B[0], (1 - t) ** 2 * A[1] + 2 * t * (1 - t) * p[1] + t * t * B[1]]); }
+  const at = [0]; c.forEach((p, i) => { const q = c[(i + 1) % c.length]; at.push(at[i] + Math.hypot(q[0] - p[0], q[1] - p[1])); }); const per = at.at(-1), count = Math.round(per / .2);
+  const pb = new Builder(); pb.box(w, .05, .17, 0, 0, 0, '#3a3b44', {}, .015); pb.box(w * .96, .07, .035, 0, .05, 0, '#54555f', {}, .01); const pads = new THREE.InstancedMesh(pb.geometry(), toon, count * 2); pads.castShadow = true; pads.frustumCulled = false; root.add(pads);
+  const m = new THREE.Matrix4(), q = new THREE.Quaternion(), X = new THREE.Vector3(1, 0, 0), p = new THREE.Vector3(), one = new THREE.Vector3(1, 1, 1), pos = [0, 0];
+  const roll = (l, r) => { pos[0] += l; pos[1] += r; for (let k = 0; k < 2; k++) for (let i = 0; i < count; i++) { const d = ((i / count * per + pos[k]) % per + per) % per; let j = 0; while (at[j + 1] < d) j++; const a = c[j], b = c[(j + 1) % c.length], f = (d - at[j]) / (at[j + 1] - at[j]); m.compose(p.set(k ? -x : x, a[1] + (b[1] - a[1]) * f, a[0] + (b[0] - a[0]) * f), q.setFromAxisAngle(X, -Math.atan2(b[1] - a[1], b[0] - a[0])), one); pads.setMatrixAt(k * count + i, m); } pads.instanceMatrix.needsUpdate = true; };
+  roll(0, 0); return roll;
+}
+
+// Skid steer: a small tracked loader that spins on the spot. The arms swing from behind the cab.
+export function makeSkid() {
+  const root = new THREE.Group(), b = new Builder(), C = '#a8c62f', D = '#71891a', GREY = '#3c3f48';
+  // the outline of each track, going over the top toward the front
+  const loop = [[-1.42, .5], [-.72, 1.2], [.98, .62], [1.3, .34], [1.08, .07], [-1.22, .07]], roll = trackLoop(root, loop, .98, .42);
+  for (const s of [-1, 1]) { const x = s * .98; b.side([[-1.2, .22], [1.05, .22], [1.12, .42], [.3, .68], [-.6, .98], [-.9, .9]], .26, x, C, .03); b.cyl(.24, .24, .36, 12, x, .94, -.72, DARK, { z: Math.PI / 2 }); b.cyl(.13, .13, .42, 8, x, .94, -.72, CREAM, { z: Math.PI / 2 }); for (const [z, y, r] of [[1.08, .33, .2], [-1.2, .36, .22]]) b.cyl(r, r, .34, 10, x, y, z, DARK, { z: Math.PI / 2 }); for (let i = 0; i < 5; i++) b.cyl(.13, .13, .36, 8, x, .24, -.8 + i * .4, STEEL, { z: Math.PI / 2 }); }
+  b.box(1.4, .75, 2.5, 0, .72, -.15, GREY, {}, .06); b.box(1.44, 1.0, .75, 0, 1.45, -1.3, C, {}, .1); for (let i = 0; i < 5; i++) b.box(1.0, .06, .05, 0, 1.15 + i * .13, -1.7, DARK); b.box(1.7, .4, .3, 0, .62, -1.62, D, {}, .05);
+  for (const s of [-1, 1]) { b.side([[-1.75, .95], [-1.0, .95], [-1.02, 1.75], [-1.2, 2.3], [-1.62, 2.3], [-1.78, 1.9]], .16, s * .82, C, .03); b.box(.16, .12, .06, s * .55, 1.75, -1.7, '#d9443a'); }
+  // cab with a mesh guard on each side
+  b.side([[-.85, 1.05], [.75, 1.05], [.92, 1.5], [.72, 2.72], [-.85, 2.72]], 1.22, 0, GLASS, .05); b.box(1.4, .14, 1.85, 0, 2.8, -.08, GREY, {}, .05); b.box(.85, .18, .8, 0, 2.95, -.25, GREY, {}, .05); b.cyl(.08, .1, .16, 8, .45, 2.95, .45, ORANGE);
+  for (const s of [-1, 1]) { for (const [z, Z] of [[.8, .7], [-.85, -.85]]) b.bar([s * .63, 1.05, z], [s * .63, 2.76, Z], .05, GREY); for (let i = 0; i < 7; i++) b.bar([s * .645, 1.3, -.75 + i * .23], [s * .645, 2.65, -.75 + i * .23], .014, DARK, 4); for (let i = 0; i < 6; i++) b.bar([s * .645, 1.35 + i * .24, -.82], [s * .645, 1.35 + i * .24, .7], .014, DARK, 4); b.box(.2, .13, .08, s * .48, 2.62, .82, CREAM); }
+  b.box(1.2, .55, .3, 0, .95, .95, C, {}, .05); root.add(b.mesh());
+  const L = 3.4, boom = new THREE.Group(); boom.position.set(0, 2.05, -1.38); root.add(boom); const a = new Builder();
+  for (const s of [-1, 1]) { a.side([[-.16, -.16], [.3, -.24], [2.3, -.14], [2.95, -.12], [L - .1, -.14], [L - .1, .14], [3.0, .34], [2.3, .2], [.3, .2], [-.16, .16]], .17, s * .98, C, .03); a.side([[.9, -.05], [1.9, -.02], [1.9, .06], [.9, .06]], .02, s * 1.08, '#d9443a', .005); a.bar([s * .98, -.95, .75], [s * .98, -.12, 1.7], .06, STEEL); a.bar([s * .5, .1, 2.75], [s * .5, .24, L - .1], .055, STEEL); }
+  a.cyl(.09, .09, 2.1, 10, 0, 0, 0, DARK, { z: Math.PI / 2 }); a.box(1.95, .2, .2, 0, .04, 2.85, D, {}, .03); boom.add(a.mesh());
+  const bucket = new THREE.Group(); bucket.position.z = L; boom.add(bucket); const k = new Builder(), W = 2.4;
+  k.side([[-.02, .42], [.1, .46], [.08, -.34], [1.0, -.42], [1.16, -.52], [-.04, -.5], [-.12, .3]], W, 0, '#4d5059', .03); for (const s of [-1, 1]) k.side([[-.06, .44], [.42, .22], [1.12, -.38], [1.06, -.52], [-.06, -.48]], .07, s * (W / 2), GREY, .015); k.box(W, .08, .1, 0, -.5, 1.16, STEEL); k.box(1.5, .5, .1, 0, 0, -.06, GREY, {}, .02); bucket.add(k.mesh());
+  const dirt = mound(2.15, .85, .5, 5, 4); dirt.position.set(0, -.41, .5); bucket.add(dirt); const gems = [[-.65, .45], [.6, .5], [0, .3], [.1, .75]].map(([x, z]) => { const g = lump(.27); g.position.set(x, -.24, z); bucket.add(g); return g; });
+  const aim = (h, tip) => { const q = Math.asin(Math.max(-1, Math.min(1, (h + .52 - 2.05) / L))); boom.rotation.x = -q; bucket.rotation.x = q + tip; };
+  return { root, boom, bucket, dirt, gems, aim, roll };
+}
+
+// Hook lift truck. The arm is one stiff L that swings from the frame up over the back.
+export const HOOK = { z: -1.7, y: 1.3, reach: 2.45, up: 1.52 }; // pivot, and where the hook sits from it when stowed
+export function makeHook() {
+  const root = new THREE.Group(), b = new Builder(), C = '#f0ebe0', D = '#a3324c';
+  b.box(1.0, .3, 7.9, 0, .88, -.1, DARK); b.box(2.2, .5, 1.5, 0, .9, 3.1, C, {}, .07); b.side([[2.2, 1.0], [4.0, 1.0], [4.02, 1.62], [3.5, 1.86], [2.2, 2.0]], 1.95, 0, C, .08); cab(b, 1.85, 1.2, 2.05, 1.7, 1.25, C);
+  b.box(2.4, .32, .25, 0, .7, 4.05, STEEL); for (let i = 0; i < 5; i++) b.box(1.0, .06, .05, 0, 1.08 + i * .12, 4.03, STEEL); b.box(1.98, .16, 1.75, 0, 1.36, 3.1, D, {}, .03); b.box(2.12, .16, 1.32, 0, 1.36, 1.85, D, {}, .03);
+  for (const s of [-1, 1]) { b.box(.34, .24, .1, s * .76, 1.36, 4.02, CREAM); b.box(.08, .46, .28, s * 1.3, 2.25, 2.5, DARK); b.box(.66, .1, 1.4, s * 1.05, 1.5, 3.0, D); b.box(.62, .1, 2.9, s * 1.05, 1.36, -2.4, DARK); b.box(.16, 1.0, .16, s * .95, 1.0, 1.0, STEEL); b.box(.5, .45, 1.3, s * .95, .75, .35, STEEL, {}, .05); b.cyl(.09, .09, 1.6, 8, s * .92, 2.35, 1.08, STEEL); b.box(.18, .22, 3.0, s * .42, 1.12, -2.4, DARK); }
+  for (let i = -1; i <= 1; i++) b.box(.16, .1, .12, i * .5, 3.12, 2.3, ORANGE); b.cyl(.16, .16, 1.5, 10, 0, 1.18, -3.85, STEEL, { z: Math.PI / 2 }); root.add(b.mesh());
+  const arm = new THREE.Group(); arm.position.set(0, HOOK.y, HOOK.z); root.add(arm); const a = new Builder(), R = HOOK.reach, U = HOOK.up;
+  a.box(.4, .3, R + .2, 0, -.04, R / 2, DARK, {}, .04); a.box(.34, U + .1, .34, 0, U / 2 - .08, R + .12, DARK, {}, .04); a.box(.36, .3, .36, 0, U * .62, R + .12, D, {}, .03); a.cyl(.2, .2, .8, 10, 0, 0, 0, STEEL, { z: Math.PI / 2 }); a.side([[R + .3, U - .1], [R + .3, U + .22], [R - .1, U + .2], [R - .16, U + .02], [R - .06, U + .02], [R - .02, U + .08], [R + .08, U + .06], [R + .06, U - .1]], .16, 0, '#c9ced4', .02); arm.add(a.mesh());
+  const rams = [-1, 1].map(s => { const g = new THREE.Group(), q = new Builder(); q.cyl(.09, .09, 1, 8, 0, .5, 0, DARK); q.cyl(.055, .055, 1, 8, 0, 1.2, 0, STEEL); g.add(q.mesh()); g.position.set(s * .32, 1.12, .3); root.add(g); return g; });
+  // turn: 0 stowed, larger swings it back over the tail
+  const lift = turn => { arm.rotation.x = -turn; const z = HOOK.z + Math.cos(turn) * 1.35, y = HOOK.y + Math.sin(turn) * 1.35, dz = z - .3, dy = y - 1.12; for (const g of rams) { g.rotation.x = Math.atan2(dz, dy); g.scale.y = Math.hypot(dz, dy) / 1.7; } }; lift(0);
+  return { root, ...wheels(root, [[3.0, 1.05, 1], [-1.7, 1.05], [-3.1, 1.05]], .64, .5, STEEL), arm, lift };
+}
+// The flatbed that rides on it. Origin is the bottom of the front edge; the ramp is at the far end (-z).
+export const DECK = { long: 6.4, ramp: 1.4, wide: 3.0, high: .34, bar: 1.5 };
+export function makeDeck() {
+  const root = new THREE.Group(), b = new Builder(), C = '#34486b', D = '#22304a', L = DECK.long, F = L - DECK.ramp, W = DECK.wide;
+  for (const s of [-1, 1]) { b.box(.16, .24, F, s * .5, .13, -F / 2, D); b.box(.14, .24, F + .02, s * (W / 2 - .07), .2, -F / 2, D, {}, .02); b.cyl(.13, .13, .2, 10, s * .75, .13, -F + .35, DARK, { z: Math.PI / 2 }); b.cyl(.13, .13, .2, 10, s * .75, .13, -.3, DARK, { z: Math.PI / 2 }); }
+  b.box(W, .08, F, 0, .3, -F / 2, C, {}, .015); b.side([[-F + .02, .34], [-L, .05], [-L, 0], [-F + .02, .2]], W, 0, C, .01); for (let i = 1; i < 5; i++) b.box(W - .3, .02, .05, 0, .345, -i * F / 5, D, {}, .005); for (let i = 0; i < 5; i++) b.box(W - .3, .03, .05, 0, .3 - i * .055, -F - .2 - i * .26, '#ffd25a', { x: -.2 }, .005);
+  // headboard: solid below, open mesh above, corners cut off
+  b.box(W, .62, .1, 0, .62, -.08, C, {}, .02); const top = 1.72, e = W / 2; for (const [p, q] of [[[-e, .9], [-e, 1.35]], [[-e, 1.35], [-e + .4, top]], [[-e + .4, top], [e - .4, top]], [[e - .4, top], [e, 1.35]], [[e, 1.35], [e, .9]]]) b.bar([p[0], p[1], -.08], [q[0], q[1], -.08], .07, C);
+  for (let i = 1; i < 16; i++) { const x = -e + i * W / 16, h = Math.min(top, 1.35 + Math.min(x + e, e - x) * .925); b.bar([x, .93, -.08], [x, h, -.08], .015, D, 4); } for (let i = 0; i < 5; i++) { const y = 1.03 + i * .15, w = y > 1.35 ? e - (y - 1.35) * 1.08 : e; b.bar([-w, y, -.08], [w, y, -.08], .015, D, 4); }
+  for (const s of [-1, 1]) b.bar([s * .5, .1, .02], [s * .2, top + .06, .02], .08, D); b.bar([-.22, DECK.bar, .06], [.22, DECK.bar, .06], .06, STEEL); root.add(b.mesh()); return { root };
+}
+
+// A crew cab pickup with a flat work bed, and the rack that guards its back window.
+export function makePickup() {
+  const root = new THREE.Group(), b = new Builder(), C = '#3f5f8f', D = '#24262e', K = '#33353f';
+  b.box(1.0, .24, 6.2, 0, .62, -.1, DARK); b.side([[1.5, .62], [3.12, .62], [3.18, 1.22], [2.95, 1.42], [1.5, 1.52]], 1.9, 0, C, .09); b.side([[-.62, .62], [1.6, .62], [1.6, 1.5], [-.62, 1.5]], 1.9, 0, C, .06); b.side([[-.62, 1.45], [1.62, 1.45], [1.0, 2.18], [-.55, 2.18]], 1.7, 0, GLASS, .06); b.box(1.72, .1, 1.62, 0, 2.2, .22, C, {}, .05);
+  for (const s of [-1, 1]) { b.bar([s * .84, 1.48, 1.58], [s * .82, 2.16, .98], .05, C); b.bar([s * .85, 1.48, .5], [s * .82, 2.16, .46], .055, C); b.bar([s * .85, 1.48, -.56], [s * .82, 2.16, -.5], .07, C); b.box(.05, .08, 2.1, s * .955, .95, .5, STEEL, {}, .01); for (const z of [.72, -.3]) b.box(.05, .06, .2, s * .955, 1.3, z, STEEL, {}, .01); b.box(.16, .3, .22, s * 1.16, 1.6, 1.35, D, {}, .03); b.box(.36, .24, .08, s * .68, 1.12, 3.16, CREAM); b.box(.42, .08, 1.15, s * .86, 1.12, 2.1, D, {}, .03); b.box(.3, .1, 1.9, s * 1.0, .5, .45, STEEL, {}, .02); }
+  b.box(2.0, .28, .22, 0, .62, 3.22, STEEL, {}, .04); b.box(1.0, .42, .06, 0, 1.08, 3.18, D); for (let i = 0; i < 3; i++) b.box(.95, .05, .05, 0, .95 + i * .13, 3.22, STEEL);
+  // flat bed with tool boxes along each side
+  b.box(2.36, .14, 2.65, 0, 1.12, -2.05, K, {}, .02); for (let i = 0; i < 6; i++) b.box(2.1, .02, .04, 0, 1.195, -1.0 - i * .42, D, {}, .005); for (const s of [-1, 1]) { b.box(.42, .46, .62, s * .96, .84, -1.05, K, {}, .03); b.box(.42, .46, .56, s * .96, .84, -3.05, K, {}, .03); b.box(.05, .1, .16, s * 1.18, .86, -1.05, STEEL); b.box(.05, .1, .16, s * 1.18, .86, -3.05, STEEL); b.box(.28, .15, .05, s * .92, .9, -3.35, '#d9443a'); b.box(.4, .5, .04, s * .92, .5, -2.72, D, {}, .01); }
+  b.box(2.0, .14, .16, 0, .72, -3.4, STEEL); b.cyl(.09, .09, .16, 8, 0, .84, -3.48, STEEL);
+  for (const s of [-1, 1]) { b.bar([s * 1.05, 1.15, -.8], [s * .98, 2.2, -.74], .07, K); b.box(.24, .16, .06, s * .74, 2.12, -.82, '#d9443a'); } b.bar([-.98, 2.2, -.74], [.98, 2.2, -.74], .07, K); for (let i = 0; i < 4; i++) b.bar([-1.02, 1.4 + i * .19, -.78], [1.02, 1.4 + i * .19, -.78], .025, K); for (const s of [-1, 1]) b.bar([s * .32, 1.2, -.79], [s * .32, 2.18, -.75], .035, K);
+  root.add(b.mesh()); return { root, ...wheels(root, [[2.1, .92, 1], [-2.05, .95]], .5, .36, STEEL) };
+}
+// Workshop trailer: fuel tank, compressor, a big steel box and a radio mast to call machines with. Origin is the hitch.
+export function makeCaller() {
+  const root = new THREE.Group(), b = new Builder(), C = '#ef7a22', D = '#b9560f', G = '#aeb6be', K = '#2f323b';
+  for (const s of [-1, 1]) { b.bar([0, .78, 0], [s * .95, .78, -1.7], .08, K); b.box(.14, .2, 5.3, s * .95, .78, -4.2, K); b.box(.4, .1, 2.0, s * 1.15, 1.08, -5.0, K); b.box(.18, .14, .06, s * .9, .95, -6.88, '#d9443a'); } b.cyl(.13, .13, .16, 8, 0, .8, 0, STEEL); b.bar([0, .15, -.75], [0, 1.2, -.75], .05, STEEL); b.box(.3, .05, .3, 0, .14, -.75, STEEL); b.box(2.3, .12, 5.2, 0, .92, -4.25, G, {}, .02); b.box(1.5, .5, 1.1, 0, .6, -2.7, C, {}, .04);
+  b.cyl(.72, .72, 2.2, 18, 0, 1.85, -2.45, '#22232a', { z: Math.PI / 2 }); for (const s of [-1, 1]) { b.cyl(.6, .72, .12, 18, s * 1.13, 1.85, -2.45, '#22232a', { z: -s * Math.PI / 2 }); b.cyl(.745, .745, .09, 18, s * .62, 1.85, -2.45, CREAM, { z: Math.PI / 2 }); b.side([[-3.0, .98], [-1.9, .98], [-2.05, 1.4], [-2.45, 1.2], [-2.85, 1.4]], .16, s * .62, C, .02); } b.cyl(.12, .12, .14, 10, .25, 2.6, -2.45, '#3a3b44');
+  b.box(2.36, 2.5, 3.4, 0, 2.25, -5.1, C, {}, .05); for (let i = 0; i < 9; i++) for (const s of [-1, 1]) b.box(.06, 2.1, .14, s * 1.2, 2.25, -3.7 - i * .35, D, {}, .015); for (let i = 0; i < 6; i++) b.box(.14, 2.1, .06, (i - 2.5) * .36, 2.25, -6.82, D, {}, .015);
+  for (const x of [-1, 1]) for (const y of [1.05, 3.45]) for (const z of [-3.45, -6.75]) b.box(.22, .22, .22, x * 1.1, y, z, K, {}, .02);
+  b.box(2.2, .08, .85, 0, 2.72, -3.0, K); b.box(.95, .95, .55, .5, 3.24, -3.1, G, {}, .03); for (const x of [.27, .73]) b.box(.4, .8, .04, x, 3.24, -2.81, '#c5ccd2', {}, .01); b.cyl(.2, .2, .85, 12, -.55, 3.0, -3.05, '#6f8f7a', { z: Math.PI / 2 }); b.box(.34, .28, .3, -.4, 3.32, -3.05, K, {}, .03); b.cyl(.13, .13, .3, 10, -.78, 3.3, -3.05, K, { z: Math.PI / 2 });
+  // round badge on each side: a horn calling out
+  for (const s of [-1, 1]) { const f = { z: Math.PI / 2 }; b.cyl(.86, .86, .05, 24, s * 1.25, 2.3, -5.1, K, f); b.cyl(.78, .78, .06, 24, s * 1.255, 2.3, -5.1, CREAM, f); b.box(.05, .26, .3, s * 1.29, 2.3, -5.48, K, {}, .01); b.side([[-5.32, 2.18], [-4.95, 1.92], [-4.95, 2.68], [-5.32, 2.42]], .05, s * 1.29, K, .01); for (let i = 0; i < 3; i++) b.box(.05, .07, .26, s * 1.29, 2.3 + (i - 1) * .27, -4.72, D, { x: (1 - i) * -.45 }, .01); }
+  b.bar([-.9, 3.4, -6.4], [-.9, 5.0, -6.4], .045, STEEL); for (const y of [4.3, 4.65]) b.bar([-1.2, y, -6.4], [-.6, y, -6.4], .025, STEEL); root.add(b.mesh());
+  const lamp = new THREE.Mesh(new THREE.SphereGeometry(.13, 10, 8), new THREE.MeshBasicMaterial({ color: '#ff5a3c' })); lamp.position.set(-.9, 5.08, -6.4); root.add(lamp);
+  return { root, lamp, ...wheels(root, [[-4.45, 1.12], [-5.55, 1.12]], .5, .34, C) };
+}
+
+// A cabin to sleep in. Faces +z. `glow(0..1)` lights the windows.
+export function makeCabin() {
+  const root = new THREE.Group(), b = new Builder(), A = '#a9683c', B = '#94582f', R = '#3f6f8a', T = '#6b4128', w = 5.2, d = 4.2;
+  b.box(w + 1.0, .3, d + 2.4, 0, .1, .7, '#8d8a84', {}, .05); for (let i = 0; i < 7; i++) { const y = .42 + i * .36; for (const s of [-1, 1]) { b.cyl(.19, .19, w + .5, 8, 0, y, s * d / 2, i % 2 ? A : B, { z: Math.PI / 2 }); b.cyl(.19, .19, d + .5, 8, s * w / 2, y + .1, 0, i % 2 ? B : A, { x: Math.PI / 2 }); } } b.box(w - .1, 2.6, d - .1, 0, 1.5, 0, T);
+  for (const s of [-1, 1]) { b.side([[-d / 2 - .1, 2.8], [d / 2 + .1, 2.8], [0, 4.55]], .22, s * (w / 2 - .05), A, .02); b.box(w + 1.1, .16, 3.1, 0, 3.72, s * 1.24, R, { x: s * .69 }, .04); for (let i = 0; i < 3; i++) b.box(w + 1.12, .05, .07, 0, 4.35 - i * .62 + .12, s * (.52 + i * .76), '#2f5870', { x: s * .69 }, .01); } b.box(w + 1.15, .16, .3, 0, 4.72, 0, '#2f5870', {}, .04);
+  b.box(w + .4, .12, 1.6, 0, 2.72, 2.85, R, { x: .22 }, .03); for (const x of [-2.5, -.95, .95, 2.5]) b.box(.16, 2.4, .16, x, 1.4, 3.4, T); for (const s of [-1, 1]) for (const y of [.62, .98]) b.box(1.5, .09, .09, s * 1.72, y, 3.4, T);
+  b.box(1.05, 2.0, .12, 0, 1.25, d / 2 + .2, '#c7503c', {}, .03); b.cyl(.06, .06, .08, 8, .36, 1.25, d / 2 + .3, '#ffd25a', { x: Math.PI / 2 }); b.box(1.6, .16, .7, 0, .16, 4.1, '#8d8a84', {}, .04);
+  b.box(.85, 3.4, .85, 1.7, 3.6, -1.1, '#8d8a84', {}, .05); b.box(1.0, .2, 1.0, 1.7, 5.3, -1.1, '#6f6c67', {}, .04); for (const [x, y] of [[1.4, 4.7], [2.0, 5.0], [1.55, 5.05]]) b.box(.3, .16, .06, x, y, -.66, '#a5a29b', {}, .02);
+  const pane = new THREE.MeshBasicMaterial({ color: '#27455c' }), glass = (x, y, z, W, H, ry) => { const m = new THREE.Mesh(new THREE.PlaneGeometry(W, H), pane); m.position.set(x, y, z); m.rotation.y = ry; root.add(m); };
+  for (const s of [-1, 1]) { const x = s * 1.65, z = d / 2 + .24; b.box(1.16, 1.06, .08, x, 1.65, z - .05, CREAM, {}, .02); glass(x, 1.65, z, .96, .86, 0); b.box(.06, .86, .04, x, 1.65, z + .02, CREAM, {}, .005); b.box(.96, .06, .04, x, 1.65, z + .02, CREAM, {}, .005); const X = s * (w / 2 + .24); b.box(.08, 1.06, 1.36, X - s * .05, 1.75, 0, CREAM, {}, .02); glass(X, 1.75, 0, 1.16, .86, s * Math.PI / 2); b.box(.04, .86, .06, X + s * .02, 1.75, 0, CREAM, {}, .005); }
+  root.add(b.mesh()); const cold = new THREE.Color('#27455c'), warm = new THREE.Color('#ffcf6e'); return { root, glow: k => pane.color.copy(cold).lerp(warm, k) };
+}

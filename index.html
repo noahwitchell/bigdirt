@@ -2,10 +2,10 @@
 <html lang="en"><head><meta charset="utf-8"><title>Big Dirt</title>
 <meta name="viewport" content="width=device-width,initial-scale=1,maximum-scale=1,user-scalable=no,viewport-fit=cover">
 <meta name="apple-mobile-web-app-capable" content="yes"><meta name="mobile-web-app-capable" content="yes"><meta name="apple-mobile-web-app-status-bar-style" content="black-translucent"><meta name="apple-mobile-web-app-title" content="Big Dirt"><meta name="theme-color" content="#1b1c22">
-<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="css/style.css?v=8"></head>
+<link rel="manifest" href="manifest.json"><link rel="apple-touch-icon" href="icons/icon-180.png"><link rel="icon" href="icons/icon-192.png"><link rel="stylesheet" href="css/style.css?v=9"></head>
 <body data-mode="dozer"><canvas id="game"></canvas><div id="loading">Moving dirt…</div>
 <div id="hud">
-  <nav class="switch"><button data-go="dozer">Bulldozer</button><button data-go="grader">Grader</button><button data-go="paver">Paver</button><button data-go="painter">Painter</button><button data-go="truck">Log Truck</button><button data-go="excavator">Excavator</button><button data-go="loader">Loader</button><button data-go="hauler">Dump Truck</button><button data-go="bike">Dirt Bike</button></nav>
+  <nav class="switch"><button data-go="dozer">Bulldozer</button><button data-go="grader">Grader</button><button data-go="paver">Paver</button><button data-go="painter">Painter</button><button data-go="truck">Log Truck</button><button data-go="excavator">Excavator</button><button data-go="loader">Loader</button><button data-go="skid">Skid Steer</button><button data-go="hauler">Dump Truck</button><button data-go="hook">Hook Truck</button><button data-go="pickup">Pickup</button><button data-go="bike">Dirt Bike</button></nav>
   <button id="open" aria-label="Menu"><svg viewBox="0 0 24 24"><path d="M5 7h14M5 12h14M5 17h14"/></svg></button>
   <div id="card"><div class="purse"><b id="money">$0</b><button id="shopBtn">Shop</button></div><div id="goal"><span id="goalText"></span><i><i id="goalBar"></i></i></div></div>
   <div id="toast" role="status"></div>
@@ -19,9 +19,14 @@
   <div class="right loader"><button id="scoop" class="big" aria-pressed="false">Lower bucket</button><button id="dumpL" class="big"><span>Dump</span><small id="scoopFill">Empty</small></button></div>
   <div class="right painter"><div class="tools"><button data-paint="0" class="opt" aria-pressed="true">Yellow Dashes</button><button data-paint="1" class="opt" aria-pressed="false">Yellow Line</button><button data-paint="2" class="opt" aria-pressed="false">White Line</button></div><button id="paint" class="big" aria-pressed="false">Paint</button></div>
   <div class="right hauler"><button id="tipBtn" class="big"><span id="tipText">Dump</span><small id="cargo">Empty</small></button></div>
+  <div class="right hook"><button id="lift" class="big"><span id="liftText">Set down</span><small id="liftNote">Flatbed is empty</small></button></div>
+  <div class="right pickup"><button id="callBtn" class="big">Call a machine</button></div>
+  <button id="sleep"><svg viewBox="0 0 24 24"><path d="M19 14.5A7.5 7.5 0 0 1 9.5 5a7.5 7.5 0 1 0 9.5 9.5z"/></svg>Sleep</button>
   <div class="right bike"><button id="brake">Brake</button><button id="gas">Go</button></div>
 </div>
 <dialog id="menu"><h1>Big Dirt</h1><button id="resume" class="main">Keep Playing</button><button id="bring">Bring all machines here</button><button id="home">Move this machine to the start</button><button id="soundBtn" aria-pressed="false">Sound is off</button><hr>
 <div class="two"><button id="backup">Save map to a file</button><button id="restore">Load a map file</button></div><button id="fresh">Start a new map</button><div id="sure" hidden><p>This erases everything you dug on this map.</p><div class="two"><button id="no">Keep my map</button><button id="yes" class="bad">Erase it</button></div></div><input id="file" type="file" accept=".json,application/json" hidden></dialog>
+<dialog id="calls"><h1>Call a machine</h1><div id="callList"></div><button id="callsDone" class="main">Never mind</button></dialog>
+<dialog id="bed"><h1>Sleep until</h1><div class="two"><button data-wake="6.9">Morning</button><button data-wake="12">Noon</button></div><div class="two"><button data-wake="18.2">Sunset</button><button data-wake="22">Night</button></div><button id="bedDone" class="main">Stay up</button></dialog><div id="dark"></div>
 <dialog id="shop"><header><h1>Shop</h1><b id="shopMoney">$0</b></header><div id="goods"></div><button id="shopDone" class="main">Keep Playing</button></dialog>
 <script type="module" src="js/main.js"></script></body></html>

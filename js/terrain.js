@@ -1,9 +1,14 @@
 // The ground. Pure simulation, no graphics, so it can be tested in Node.
 // A grid of heights over a fixed bedrock height. Dirt is whatever sits between them.
-// The world is a 2 x 2 square of plots. Only plots you own exist; the first one is centered on zero,
-// so HALF is both half a plot and the offset from world meters to the grid.
-export const PLOT = 128, SIDE = 2, SIZE = PLOT * SIDE, CELL = 0.5, N = SIZE / CELL + 1, HALF = PLOT / 2, PN = PLOT / CELL, BLOCK = (PN + 1) ** 2;
-export const PLOTS = [0, 1, 2, 3].map(k => ({ k, a: k % SIDE, b: k / SIDE | 0, x: (k % SIDE) * PLOT, z: (k / SIDE | 0) * PLOT })); // 0 home, 1 +x, 2 +z, 3 both
+// The world is a 4 x 4 square of plots. Only plots you own exist. The first one is centered on zero, with one
+// row of plots before it on both sides; ORG is the offset from world meters to the grid, HALF is half a plot.
+export const PLOT = 128, SIDE = 4, SIZE = PLOT * SIDE, CELL = 0.5, N = SIZE / CELL + 1, HALF = PLOT / 2, ORG = HALF + PLOT, PN = PLOT / CELL, BLOCK = (PN + 1) ** 2;
+// Plot numbers are saved in maps, so they never change: 0-3 are the original four (home, +x, +z, both).
+export const PLOTS = [[1, 1], [2, 1], [1, 2], [2, 2], [0, 1], [1, 0], [0, 0], [3, 1], [2, 0], [3, 0], [0, 2], [1, 3], [0, 3], [3, 2], [2, 3], [3, 3]].map(([a, b], k) => ({ k, a, b, x: (a - 1) * PLOT, z: (b - 1) * PLOT, land: a > 1 ? (b > 1 ? 3 : 1) : b > 1 ? 2 : 0 }));
+// Four lands of four plots each: home, Gold Ridge, Pine Valley, Crystal Crater. Listed in the order they join on.
+export const LANDS = [0, 1, 2, 3].map(l => PLOTS.filter(p => p.land === l).map(p => p.k));
+const AT = new Uint8Array(SIDE * SIDE); for (const p of PLOTS) AT[p.b * SIDE + p.a] = p.k; // grid square -> plot number
+const none = () => PLOTS.map(p => p.k === 0);
 const FIELDS = ['h', 'firm', 'grass', 'loose', 'pack', 'pave', 'rock', 'crack', 'grit'];
 const WIDE = ['h', 'firm', 'rock'], SCALE = { crack: 20 }; // the rest are saved as bytes; crack is meters, kept to 5 cm
 export const TILE = 16, TILES = (N - 1) / TILE;
@@ -21,19 +26,24 @@ export function noise(x, z) {
 // The natural landscape: an upper meadow (-z) drops over a ledge to a lower meadow (+z).
 export const YARD = { x: 24, z: 40, r: 9 };
 export function ledgeZ(x) { return 4 + 7 * Math.sin(x * 0.045) + 3 * Math.sin(x * 0.13 + 1); }
-function rockAlong(x) { return Math.max(smooth(12, 16, x), smooth(-10, -14, x)) * (1 - smooth(112, 118, x) * (1 - smooth(138, 144, x))); }
+function rockAlong(x) { return Math.max(smooth(12, 16, x), smooth(-10, -14, x)) * (1 - gap(112, 144, x)) * (1 - gap(-144, -112, x)) * (1 - gap(240, 272, x)); }
+const gap = (a, b, x) => smooth(a, a + 6, x) * (1 - smooth(b - 6, b, x)); // earth ramps through the rock, one per plot
 export function naturalHeight(x, z) {
   const roll = (noise(x * 0.035 + 9, z * 0.035 + 4) - 0.5) * 4 + (noise(x * 0.11, z * 0.11) - 0.5) * 0.6;
   const width = 4 - 2.4 * rockAlong(x), upper = 1 - smooth(-width / 2, width / 2, z - ledgeZ(x));
   const yard = 1 - smooth(YARD.r, YARD.r + 7, Math.max(Math.abs(x - YARD.x), Math.abs(z - YARD.z)));
   return (roll + upper * 6) * (1 - yard) + 0.2 * yard;
 }
+export const HILLS = [[-30, -34, 20, 5], [32, -34, 22, 6], [-26, 36, 19, 5], [30, 38, 23, 6]]; // the earth hills of the outer Gold Ridge plots
 const hill = (x, z, X, Z, r, h) => { const d = Math.hypot(x - X, z - Z) / r; return d >= 1 ? 0 : h * (1 - smooth(0, 1, d)); };
 // Each plot has its own character on top of the shared landscape. It fades out toward the seams.
 export function plotHeight(k, x, z) {
   const y = naturalHeight(x, z); if (!k) return y; const p = PLOTS[k], in4 = smooth(0, 18, PLOT / 2 - Math.max(Math.abs(x - p.x), Math.abs(z - p.z)));
-  if (k === 2) return y + in4 * ((noise(x * 0.06 + 3, z * 0.06 + 8) - 0.35) * 5); // Pine Valley: rolling hills
+  if (p.land === 2) return y + in4 * ((noise(x * 0.06 + 3, z * 0.06 + 8) - 0.35) * 5); // Pine Valley: rolling hills
   if (k === 1) return y + in4 * (hill(x, z, 98, -38, 20, 5) + hill(x, z, 160, -30, 22, 6) + hill(x, z, 102, 38, 19, 5) + hill(x, z, 158, 40, 23, 6)); // Gold Ridge: earth hills to dig into
+  if (p.land === 1) return y + in4 * HILLS.reduce((s, [a, b, r, h]) => s + hill(x, z, p.x + a, p.z + b, r, h), 0);
+  if (p.land === 0) return y + in4 * (k === 4 ? hill(x, z, -150, 38, 22, 7) + hill(x, z, -108, -36, 20, 4) : k === 5 ? (noise(x * .05 + 7, z * .05) - .4) * 4 : hill(x, z, -128, -128, 44, 11) + (noise(x * .08, z * .08 + 5) - .5) * 2); // around home: a few knolls, rolling meadow, one big hill
+  if (k !== 3) return y + in4 * (k === 15 ? hill(x, z, p.x, p.z, 50, 9) - hill(x, z, p.x, p.z, 26, 8) : 1.9 * Math.sin((k === 13 ? x : z) * .24) * smooth(-.2, .3, noise(x * .03 + 2, z * .03 + 9) - .3)); // rollers to jump, and a volcano
   const d = Math.hypot(x - p.x, z - p.z); return y + in4 * (2.2 * (smooth(26, 40, d) * (1 - smooth(42, 56, d))) - 6 * (1 - smooth(8, 40, d))); // Crystal Crater: a wide bowl with a rim
 }
 // 1 where the ledge is gray rock, 0 where it is diggable earth (the gap in the middle).
@@ -53,38 +63,40 @@ export class Terrain {
     this.dirty = new Uint8Array(TILES * TILES).fill(1);
     this.changed = false;
     this.land = new Uint8Array(n); // 0 sky, 1 the outer edge (never dug), 2 ground
-    this.stale = new Uint8Array(4).fill(1); // plots that changed since they were last packed for saving
-    this.owned = [true, false, false, false]; this.border(); this.generate();
+    this.stale = new Uint8Array(PLOTS.length).fill(1); // plots that changed since they were last packed for saving
+    this.owned = none(); this.border(); this.generate();
   }
   // Work out which grid points exist for the plots we own.
   border() {
-    this.land.fill(0); const own = (a, b) => a >= 0 && b >= 0 && a < SIDE && b < SIDE && this.owned[b * SIDE + a];
+    this.land.fill(0); const own = (a, b) => a >= 0 && b >= 0 && a < SIDE && b < SIDE && this.owned[AT[b * SIDE + a]];
     for (const p of PLOTS) if (this.owned[p.k]) for (let z = 0; z <= PN; z++) for (let x = 0; x <= PN; x++) {
       const gx = p.a * PN + x, gz = p.b * PN + z, l = x ? 0 : -1, r = x === PN ? 1 : 0, u = z ? 0 : -1, d = z === PN ? 1 : 0; let all = 2; // every plot touching this point has to be ours
       if (l || r || u || d) for (const i of [0, l + r]) for (const j of [0, u + d]) if (!own(p.a + i, p.b + j)) all = 1; this.land[gz * N + gx] = all;
     }
     this.rects = PLOTS.filter(p => this.owned[p.k]).map(p => [p.x - HALF, p.x + HALF, p.z - HALF, p.z + HALF, +!own(p.a - 1, p.b), +!own(p.a + 1, p.b), +!own(p.a, p.b - 1), +!own(p.a, p.b + 1)]);
   }
-  inside(x, z, m = 0) { for (const r of this.rects) if (x >= r[0] + m * r[4] && x <= r[1] - m * r[5] && z >= r[2] + m * r[6] && z <= r[3] - m * r[7]) return true; return false; }
+  // True without searching when well within a plot we own, which is nearly always.
+  deep(x, z, m) { const X = (x + ORG) / PLOT, Z = (z + ORG) / PLOT, a = Math.floor(X), b = Math.floor(Z); if (a < 0 || b < 0 || a >= SIDE || b >= SIDE || !this.owned[AT[b * SIDE + a]]) return false; if (m <= 0) return true; const e = m / PLOT, u = X - a, v = Z - b; return u >= e && u <= 1 - e && v >= e && v <= 1 - e; }
+  inside(x, z, m = 0) { if (this.deep(x, z, m)) return true; for (const r of this.rects) if (x >= r[0] + m * r[4] && x <= r[1] - m * r[5] && z >= r[2] + m * r[6] && z <= r[3] - m * r[7]) return true; return false; }
   // The closest spot on our land, staying `m` meters back from the edge of the world.
-  hold(x, z, m = 0) { let X = x, Z = z, best = 1e9; for (const r of this.rects) { const a = clamp(x, r[0] + m * r[4], r[1] - m * r[5]), b = clamp(z, r[2] + m * r[6], r[3] - m * r[7]), d = (a - x) ** 2 + (b - z) ** 2; if (d < best) { best = d; X = a; Z = b; if (!d) break; } } return [X, Z]; }
+  hold(x, z, m = 0) { if (this.deep(x, z, m)) return [x, z]; let X = x, Z = z, best = 1e9; for (const r of this.rects) { const a = clamp(x, r[0] + m * r[4], r[1] - m * r[5]), b = clamp(z, r[2] + m * r[6], r[3] - m * r[7]), d = (a - x) ** 2 + (b - z) ** 2; if (d < best) { best = d; X = a; Z = b; if (!d) break; } } return [X, Z]; }
   // Join a new plot on. It grows out of whatever the old edge looks like now, so there is never a step.
   open(k) {
     if (this.owned[k]) return; const p = PLOTS[k], old = this.land.slice(), { h, firm, rock, grass, loose, pack, pave } = this, x0 = p.a * PN, z0 = p.b * PN;
     this.owned[k] = true; this.border();
     for (let i = 0; i <= PN; i++) for (const [x, z, ix, iz] of [[x0, z0 + i, x0 - 1, z0 + i], [x0 + PN, z0 + i, x0 + PN + 1, z0 + i], [x0 + i, z0, x0 + i, z0 - 1], [x0 + i, z0 + PN, x0 + i, z0 + PN + 1]]) { // the old edge could not be dug, so level off any lip it left
       if (ix < 0 || iz < 0 || ix >= N || iz >= N) continue; const a = z * N + x, b = iz * N + ix; if (!old[a] || !old[b]) continue; h[a] = firm[a] = Math.max(rock[a], h[b]); for (const f of [grass, loose, pack, pave]) f[a] = f[b]; }
-    const off = i => { const x = i % N, z = i / N | 0; return h[i] - plotHeight(k, x * CELL - HALF, z * CELL - HALF); }, had = (x, z) => x >= 0 && z >= 0 && x < N && z < N && old[z * N + x];
+    const off = i => { const x = i % N, z = i / N | 0; return h[i] - plotHeight(k, x * CELL - ORG, z * CELL - ORG); }, had = (x, z) => x >= 0 && z >= 0 && x < N && z < N && old[z * N + x];
     for (let z = z0; z <= z0 + PN; z++) for (let x = x0; x <= x0 + PN; x++) {
-      const i = z * N + x; if (old[i]) continue; let dx = 0, dz = 0, wx = 0, wz = 0, dc = 0; const ex = p.a ? x0 : x0 + PN, ez = p.b ? z0 : z0 + PN, fade = d => 1 - smooth(0, 12, d * CELL);
+      const i = z * N + x; if (old[i]) continue; let dx = 0, dz = 0, wx = 0, wz = 0, dc = 0; const ex = x - x0 <= PN / 2 ? x0 : x0 + PN, ez = z - z0 <= PN / 2 ? z0 : z0 + PN, fade = d => 1 - smooth(0, 12, d * CELL);
       if (had(ex, z)) { wx = fade(Math.abs(x - ex)); if (wx) dx = off(z * N + ex); } if (had(x, ez)) { wz = fade(Math.abs(z - ez)); if (wz) dz = off(ez * N + x); } if (wx && wz) dc = off(ez * N + ex);
-      this.seed(i, x * CELL - HALF, z * CELL - HALF, k, dx * wx + dz * wz - dc * wx * wz);
+      this.seed(i, x * CELL - ORG, z * CELL - ORG, k, dx * wx + dz * wz - dc * wx * wz);
     }
     this.stale.fill(1); this.dirty.fill(1); for (const q of PLOTS) if (!this.owned[q.k]) this.wake(q.k, 0); this.wake(k, 1); this.changed = true;
   }
   wake(k, v) { const p = PLOTS[k], T = PN / TILE; for (let z = 0; z < T; z++) for (let x = 0; x < T; x++) { const i = (p.b * T + z) * TILES + p.a * T + x; this.active[i] = this.dirty[i] = v; } }
   // Only the first plot again, untouched. Used before a saved map is put in place.
-  reset() { this.owned = [true, false, false, false]; for (const f of FIELDS) this[f].fill(0); this.border(); this.generate(); this.stale.fill(1); }
+  reset() { this.owned = none(); for (const f of FIELDS) this[f].fill(0); this.border(); this.generate(); this.stale.fill(1); }
   block(k) { const p = PLOTS[k], o = {}; for (const f of FIELDS) { const wide = WIDE.includes(f), q = SCALE[f] || 255, A = this[f], B = o[f] = new (wide ? Float32Array : Uint8Array)(BLOCK); for (let z = 0, j = 0; z <= PN; z++) { const s = (p.b * PN + z) * N + p.a * PN; if (wide) { B.set(A.subarray(s, s + PN + 1), j); j += PN + 1; } else for (let x = 0; x <= PN; x++) B[j++] = Math.min(255, A[s + x] * q + .5); } } return o; }
   setBlock(k, o) {
     this.owned[k] = true; this.border(); const p = PLOTS[k], { h, firm, rock } = this;
@@ -99,16 +111,18 @@ export class Terrain {
     this.grass[i] = pad ? 0 : 1 - smooth(0.75, 1.15, Math.hypot(sx, sz)); this.loose[i] = 0; this.pack[i] = 0; this.pave[i] = pad ? 1 : 0; this.crack[i] = this.grit[i] = 0;
   }
   generate() {
-    for (let z = 0; z <= PN; z++) for (let x = 0; x <= PN; x++) this.seed(z * N + x, x * CELL - HALF, z * CELL - HALF, 0, 0);
+    for (let z = 0; z <= PN; z++) for (let x = 0; x <= PN; x++) this.seed((PN + z) * N + PN + x, x * CELL - HALF, z * CELL - HALF, 0, 0);
     this.active.fill(0); this.dirty.fill(0); this.wake(0, 1); this.active.fill(0);
   }
   height(x, z) {
-    if (!this.inside(x, z)) [x, z] = this.hold(x, z); const gx = clamp((x + HALF) / CELL, 0, N - 1.001), gz = clamp((z + HALF) / CELL, 0, N - 1.001);
+    if (!this.inside(x, z)) [x, z] = this.hold(x, z); const gx = clamp((x + ORG) / CELL, 0, N - 1.001), gz = clamp((z + ORG) / CELL, 0, N - 1.001);
     const ix = gx | 0, iz = gz | 0, fx = gx - ix, fz = gz - iz, i = iz * N + ix, h = this.h;
     return (h[i] * (1 - fx) + h[i + 1] * fx) * (1 - fz) + (h[i + N] * (1 - fx) + h[i + N + 1] * fx) * fz;
   }
-  index(x, z) { if (!this.inside(x, z)) [x, z] = this.hold(x, z); return clamp(Math.round((z + HALF) / CELL), 0, N - 1) * N + clamp(Math.round((x + HALF) / CELL), 0, N - 1); }
-  plotOf(tx, tz) { return (tz * TILE / PN | 0) * SIDE + (tx * TILE / PN | 0); }
+  // What wheels stand on: the ground, or the flatbed when it is lying on the ground.
+  surface(x, z) { const y = this.height(x, z), d = this.deck; return d ? Math.max(y, d.top(x, z)) : y; }
+  index(x, z) { if (!this.inside(x, z)) [x, z] = this.hold(x, z); return clamp(Math.round((z + ORG) / CELL), 0, N - 1) * N + clamp(Math.round((x + ORG) / CELL), 0, N - 1); }
+  plotOf(tx, tz) { return AT[(tz * TILE / PN | 0) * SIDE + (tx * TILE / PN | 0)]; }
   touch(x, z) { // grid coords: wake the tile, and its neighbor when on a border
     const tx = Math.min(x / TILE | 0, TILES - 1), tz = Math.min(z / TILE | 0, TILES - 1);
     const x0 = x % TILE === 0 && tx > 0 ? tx - 1 : tx, z0 = z % TILE === 0 && tz > 0 ? tz - 1 : tz;
@@ -118,10 +132,10 @@ export class Terrain {
   // Visit grid cells in a box that is turned to face `heading`. v runs forward, u to the right.
   box(cx, cz, heading, u0, u1, v0, v1, fn) {
     const s = Math.sin(heading), c = Math.cos(heading), R = Math.hypot(Math.max(-u0, u1), Math.max(Math.abs(v0), Math.abs(v1))) + CELL;
-    const xa = Math.max(1, Math.ceil((cx - R + HALF) / CELL)), xb = Math.min(N - 2, Math.floor((cx + R + HALF) / CELL));
-    const za = Math.max(1, Math.ceil((cz - R + HALF) / CELL)), zb = Math.min(N - 2, Math.floor((cz + R + HALF) / CELL));
+    const xa = Math.max(1, Math.ceil((cx - R + ORG) / CELL)), xb = Math.min(N - 2, Math.floor((cx + R + ORG) / CELL));
+    const za = Math.max(1, Math.ceil((cz - R + ORG) / CELL)), zb = Math.min(N - 2, Math.floor((cz + R + ORG) / CELL));
     for (let z = za; z <= zb; z++) for (let x = xa; x <= xb; x++) {
-      if (this.land[z * N + x] < 2) continue; const dx = x * CELL - HALF - cx, dz = z * CELL - HALF - cz, v = dx * s + dz * c, u = -dx * c + dz * s;
+      if (this.land[z * N + x] < 2) continue; const dx = x * CELL - ORG - cx, dz = z * CELL - ORG - cz, v = dx * s + dz * c, u = -dx * c + dz * s;
       if (u >= u0 && u <= u1 && v >= v0 && v <= v1) fn(z * N + x, x, z, u, v);
     }
   }
@@ -143,7 +157,7 @@ export class Terrain {
     this.clearWall();
     const { h, firm, rock, grass, loose, pack, pave } = this, out = { load, moved: 0, full: false, over: 0, high: 0, low: 0, cells: 0, done: 0 }, low = [], w = width / 2; let need = 0, push = 0;
     this.box(cx, cz, heading, -w, w, -0.42, 0.42, (i, x, z, u, v) => {
-      out.cells++; let b = line(i, u, v);
+      if (this.keep?.[i] === 2) return; out.cells++; let b = line(i, u, v); // nobody digs under the cabin
       if (!o.bite) b = Math.max(b, firm[i] - (o.scrape && grass[i] > 0.04 ? 0.05 : 0));
       b = Math.max(b, rock[i]);
       if (h[i] > b - 0.3) { this.wall[i] = 1; this.wallCells.push(i); }
@@ -217,7 +231,7 @@ export class Terrain {
     });
     if (!out.cells || graded < out.cells * 0.5) { out.rough = out.cells; return out; }
     if (out.big > out.cells * 0.06) { out.rough = out.cells; return out; } out.big = 0;
-    for (let q = 0; q < all.length; q += 5) { const i = all[q], x = all[q + 1], z = all[q + 2], core = all[q + 4], pad = Math.max(Math.abs(x * CELL - HALF - YARD.x), Math.abs(z * CELL - HALF - YARD.z)) < YARD.r || this.keep?.[i];
+    for (let q = 0; q < all.length; q += 5) { const i = all[q], x = all[q + 1], z = all[q + 2], core = all[q + 4], pad = Math.max(Math.abs(x * CELL - ORG - YARD.x), Math.abs(z * CELL - ORG - YARD.z)) < YARD.r || this.keep?.[i];
       if (pad || (this.pave[i] > 0.5 && this.pave[i] < 0.8)) continue; if (core || Math.abs(this.h[i] - all[q + 3]) < 0.45) this.h[i] = this.firm[i] = all[q + 3] - (core ? 0 : 0.03);
       if (core) { out.laid++; this.grass[i] = 0; } else this.grass[i] = Math.min(this.grass[i], 0.4); this.pave[i] = 0.7; this.pack[i] = 1; this.loose[i] = 0; this.touch(x, z); }
     out.ok = true; return out;

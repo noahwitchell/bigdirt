@@ -1,7 +1,7 @@
 // Minerals buried in the ground, the ring that shows where the bucket will dig, and the refinery.
 import * as THREE from './vendor/three.module.js';
 import { Builder, toon, outline } from './build.js';
-import { N, PLOT, PLOTS, YARD, ledgeZ } from './terrain.js';
+import { N, PLOT, PLOTS, HILLS, YARD, ledgeZ } from './terrain.js';
 
 export const ORES = [
   { name: 'copper', price: 50, geo: b => b.boulder(1, '#d9713a', '#42b598') },
@@ -16,8 +16,8 @@ export class Mine {
   constructor(scene, t) { this.t = t; this.list = []; this.max = 300; this.eye = new THREE.Vector3(1e9, 0, 0); this.sets = geos.slice(0, 3).map(g => [toon, ink].map((m, i) => { const o = new THREE.InstancedMesh(g, m, this.max); o.frustumCulled = false; o.castShadow = !i; o.count = 0; scene.add(o); return o; })); }
   // Each deposit has one lump poking out of the grass to find it by. The rest is underneath.
   generate(avoid, plot = 0) {
-    if (!plot) this.list = []; const p = PLOTS[plot], W = PLOT - (plot ? 12 : 24), spots = [], kinds = [[0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2], [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], [0, 0, 0, 0, 1, 1], [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1]][plot]; let tries = 0;
-    while (spots.length < kinds.length && tries++ < 5000) { let x = p.x + (Math.random() - .5) * W, z = p.z + (Math.random() - .5) * W; if (plot === 1 && spots.length < 9) { const [X, Z] = [[98, -38], [160, -30], [102, 38], [158, 40]][spots.length % 4], a = Math.random() * 6.28, r = 4 + Math.random() * 11; x = X + Math.sin(a) * r; z = Z + Math.cos(a) * r; } // most of the ridge's minerals are in its hills
+    if (!plot) this.list = []; const p = PLOTS[plot], W = PLOT - (plot ? 12 : 24), spots = [], kinds = [[0, 0, 0, 0, 0, 0, 1, 1, 1, 1, 2, 2], [0, 0, 0, 1, 1, 1, 1, 1, 1, 1, 1, 1, 2, 2], [0, 0, 0, 0, 1, 1], [2, 2, 2, 2, 2, 2, 2, 2, 1, 1, 1], [0, 0, 0, 0, 1, 1, 2]][plot && !p.land ? 4 : p.land]; let tries = 0;
+    while (spots.length < kinds.length && tries++ < 5000) { let x = p.x + (Math.random() - .5) * W, z = p.z + (Math.random() - .5) * W; if (p.land === 1 && spots.length < 9) { const [X, Z] = plot === 1 ? [[98, -38], [160, -30], [102, 38], [158, 40]][spots.length % 4] : [p.x + HILLS[spots.length % 4][0], p.z + HILLS[spots.length % 4][1]], a = Math.random() * 6.28, r = 4 + Math.random() * 11; x = X + Math.sin(a) * r; z = Z + Math.cos(a) * r; } // most of the ridge's minerals are in its hills
       if ((Math.abs(x) < 27 && Math.abs(z + 30) < 9) || Math.abs(z - ledgeZ(x)) < 6 || Math.hypot(x - YARD.x, z - YARD.z) < 17 || Math.hypot(x - avoid.x, z - avoid.z) < 17 || this.t.pave[this.t.index(x, z)] > .5 || this.t.pack[this.t.index(x, z)] > .75 || spots.some(o => Math.hypot(o[0] - x, o[1] - z) < 13)) continue; spots.push([x, z]); }
     spots.forEach(([x, z], k) => { for (let i = 0; i < 8; i++) { const a = Math.random() * 6.28, d = i ? .5 + Math.random() * 1.9 : 0, X = x + Math.sin(a) * d, Z = z + Math.cos(a) * d, r = .3 + Math.random() * .13; this.list.push({ x: X, z: Z, y: this.t.height(X, Z) + (i ? -.45 - i * .28 : .05), t: kinds[k], r, a }); } });
     this.refresh();
